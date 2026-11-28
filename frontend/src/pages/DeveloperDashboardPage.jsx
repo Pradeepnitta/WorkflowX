@@ -176,6 +176,37 @@ export default function DeveloperDashboardPage({ view = 'overview' }) {
         }
     }, [organizationId])
 
+    useEffect(() => {
+        if (!organizationId) return
+        const socket = getSocket()
+        if (!socket) return
+        const refreshWorkspace = () => {
+            fetchDeveloperWorkspace(organizationId)
+                .then((data) => {
+                    setProjects(data.projects)
+                    setTeams(data.teams)
+                    setMembers(data.members)
+                    setTasks(data.tasks)
+                    setNotifications(data.notifications)
+                })
+                .catch(() => null)
+        }
+        const events = [
+            'project:created',
+            'project:updated',
+            'project:archived',
+            'project:deleted',
+            'project:member_added',
+            'project:member-added',
+            'project:member_removed',
+            'project:member-removed',
+        ]
+        events.forEach((evt) => socket.on(evt, refreshWorkspace))
+        return () => {
+            events.forEach((evt) => socket.off(evt, refreshWorkspace))
+        }
+    }, [organizationId])
+
     const activeOrganization = organizations.find((organization) => organization.id === organizationId)
     const assignedTasks = useMemo(
         () => tasks.filter((task) => String(task.assigneeId) === String(user?.id)),

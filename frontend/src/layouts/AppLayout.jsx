@@ -164,12 +164,35 @@ export default function AppLayout() {
     useEffect(() => {
         const socket = connectSocket(getAccessToken())
         if (!socket) return
+        const role = String(organization?.role || '').toUpperCase()
         function handleProjectCreated(project) {
-            if (project?.id) joinRoom(`project:${project.id}`)
+            if (!project?.id) return
+            joinRoom(`project:${project.id}`)
+            if (organization?.id && project.organizationId && project.organizationId !== organization.id) return
+            const allowed = role === 'MEMBER' ? project.isMember : role === 'MANAGER' ? project.canManage : true
+            if (!allowed) return
+            setProjects((prev) => (prev.some((p) => p.id === project.id) ? prev : [...prev, project]))
+        }
+        function handleProjectUpdated(updated) {
+            if (!updated?.id) return
+            setProjects((prev) => prev.map((p) => (p.id === updated.id ? { ...p, ...updated } : p)))
+        }
+        function handleProjectDeleted(payload) {
+            const deletedId = payload?.id || payload?.projectId
+            if (!deletedId) return
+            setProjects((prev) => prev.filter((p) => p.id !== deletedId))
         }
         socket.on('project:created', handleProjectCreated)
-        return () => socket.off('project:created', handleProjectCreated)
-    }, [authVersion])
+        socket.on('project:updated', handleProjectUpdated)
+        socket.on('project:archived', handleProjectUpdated)
+        socket.on('project:deleted', handleProjectDeleted)
+        return () => {
+            socket.off('project:created', handleProjectCreated)
+            socket.off('project:updated', handleProjectUpdated)
+            socket.off('project:archived', handleProjectUpdated)
+            socket.off('project:deleted', handleProjectDeleted)
+        }
+    }, [authVersion, organization?.id, organization?.role])
 
     useEffect(() => {
         const token = getAccessToken()

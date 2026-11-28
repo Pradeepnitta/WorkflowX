@@ -151,6 +151,21 @@ export async function findForMember({ organizationId, userId }) {
                 (SELECT COUNT(*)::int FROM "Task" task WHERE task."projectId" = p.id AND task.status = 'IN_REVIEW') AS "taskReview",
                 (SELECT COUNT(*)::int FROM "Task" task WHERE task."projectId" = p.id AND task.status = 'TODO') AS "taskTodo",
                 (SELECT COUNT(*)::int FROM "Task" task WHERE task."projectId" = p.id AND task."dueDate" < CURRENT_TIMESTAMP AND task.status <> 'COMPLETED') AS "taskOverdue",
+                COALESCE(
+                    (
+                        SELECT json_agg(m)
+                        FROM (
+                            SELECT u.id, u.name, u.email
+                            FROM "ProjectMember" pm
+                            JOIN "User" u ON u.id = pm."userId"
+                            WHERE pm."projectId" = p.id
+                            ORDER BY pm."joinedAt" ASC
+                            LIMIT 6
+                        ) m
+                    ),
+                    '[]'::json
+                ) AS members,
+                (SELECT COUNT(*)::int FROM "ProjectMember" pm WHERE pm."projectId" = p.id) AS "memberCount",
                 (
                     $2 = 'ADMIN'
                     OR (

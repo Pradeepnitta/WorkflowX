@@ -60,7 +60,7 @@ export async function addMember({ projectId, userId, memberUserId }) {
              RETURNING *`,
             [projectId, memberUserId, now]
         )
-        return res.rows[0] || { projectId, userId: memberUserId, joinedAt: now }
+        return { ...(res.rows[0] || { projectId, userId: memberUserId, joinedAt: now }), organizationId: project.organizationId }
     })
 }
 
@@ -77,7 +77,7 @@ export async function removeMember({ projectId, userId, memberUserId }) {
             `DELETE FROM "ProjectMember" WHERE "projectId" = $1 AND "userId" = $2 RETURNING *`,
             [projectId, memberUserId]
         )
-        return res.rows[0] || { projectId, userId: memberUserId }
+        return { ...(res.rows[0] || { projectId, userId: memberUserId }), organizationId: project.organizationId }
     })
 }
 

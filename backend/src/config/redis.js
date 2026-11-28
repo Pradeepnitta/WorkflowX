@@ -74,6 +74,24 @@ export async function cacheDel(key) {
     inMemoryCache.delete(key)
 }
 
+export async function cacheDelByPrefix(prefix) {
+    if (isConnected && redisClient) {
+        try {
+            const keys = await redisClient.keys(`${prefix}*`)
+            if (keys.length > 0) {
+                await redisClient.del(...keys)
+            }
+        } catch {
+            // ignore
+        }
+    }
+    for (const key of inMemoryCache.keys()) {
+        if (key.startsWith(prefix)) {
+            inMemoryCache.delete(key)
+        }
+    }
+}
+
 export async function checkRedisHealth() {
     if (isConnected && redisClient) {
         try {

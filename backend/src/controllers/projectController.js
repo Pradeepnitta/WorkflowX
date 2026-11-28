@@ -37,14 +37,31 @@ export function createProjectController({ projectService, projectMemberService, 
             const input = await readBody(request)
             const data = await projectService.update(projectId, input, user.sub)
             const io = getIO ? getIO() : null
-            if (io) io.to(`project:${projectId}`).emit('project:updated', data)
+            if (io) {
+                io.to(`project:${projectId}`).emit('project:updated', data)
+                if (data.visibility !== 'MEMBERS_ONLY' && data.organizationId) {
+                    io.to(`organization:${data.organizationId}`).emit('project:updated', data)
+                }
+                if (data.status === 'ARCHIVED') {
+                    io.to(`project:${projectId}`).emit('project:archived', data)
+                    if (data.visibility !== 'MEMBERS_ONLY' && data.organizationId) {
+                        io.to(`organization:${data.organizationId}`).emit('project:archived', data)
+                    }
+                }
+            }
             sendJson(response, 200, { data })
         },
 
         async remove(request, response, user, projectId) {
             const data = await projectService.remove(projectId, user.sub)
             const io = getIO ? getIO() : null
-            if (io) io.to(`project:${projectId}`).emit('project:deleted', { id: projectId })
+            if (io) {
+                const payload = { id: projectId, organizationId: data.organizationId || null }
+                io.to(`project:${projectId}`).emit('project:deleted', payload)
+                if (data.organizationId) {
+                    io.to(`organization:${data.organizationId}`).emit('project:deleted', payload)
+                }
+            }
             sendJson(response, 200, { data })
         },
 
@@ -58,8 +75,15 @@ export function createProjectController({ projectService, projectMemberService, 
             const data = await projectMemberService.add(projectId, input.userId, user.sub)
             const io = getIO ? getIO() : null
             if (io) {
-                io.to(`project:${projectId}`).emit('project:member_added', { projectId, member: data })
-                io.to(`user:${data.userId}`).emit('project:member_added', { projectId, member: data })
+                const payload = { projectId, member: data }
+                io.to(`project:${projectId}`).emit('project:member_added', payload)
+                io.to(`project:${projectId}`).emit('project:member-added', payload)
+                io.to(`user:${data.userId}`).emit('project:member_added', payload)
+                io.to(`user:${data.userId}`).emit('project:member-added', payload)
+                if (data.organizationId) {
+                    io.to(`organization:${data.organizationId}`).emit('project:member_added', payload)
+                    io.to(`organization:${data.organizationId}`).emit('project:member-added', payload)
+                }
             }
             sendJson(response, 201, { data })
         },
@@ -68,8 +92,15 @@ export function createProjectController({ projectService, projectMemberService, 
             const data = await projectMemberService.remove(projectId, userId, user.sub)
             const io = getIO ? getIO() : null
             if (io) {
-                io.to(`project:${projectId}`).emit('project:member_removed', { projectId, userId })
-                io.to(`user:${userId}`).emit('project:member_removed', { projectId, userId })
+                const payload = { projectId, userId }
+                io.to(`project:${projectId}`).emit('project:member_removed', payload)
+                io.to(`project:${projectId}`).emit('project:member-removed', payload)
+                io.to(`user:${userId}`).emit('project:member_removed', payload)
+                io.to(`user:${userId}`).emit('project:member-removed', payload)
+                if (data.organizationId) {
+                    io.to(`organization:${data.organizationId}`).emit('project:member_removed', payload)
+                    io.to(`organization:${data.organizationId}`).emit('project:member-removed', payload)
+                }
             }
             sendJson(response, 200, { data })
         },

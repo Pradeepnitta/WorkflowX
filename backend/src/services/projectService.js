@@ -1,4 +1,4 @@
-import { cacheGet, cacheSet, cacheDel } from '../config/redis.js'
+import { cacheGet, cacheSet, cacheDelByPrefix } from '../config/redis.js'
 
 const statuses = new Set(['PLANNING', 'ACTIVE', 'ON_HOLD', 'COMPLETED', 'ARCHIVED'])
 const visibilities = new Set(['ORGANIZATION', 'MEMBERS_ONLY'])
@@ -48,6 +48,9 @@ function presentProject(project) {
         teamId: project.teamId || null,
         lead: project.lead || null,
         createdAt: project.createdAt || null,
+        updatedAt: project.updatedAt || project.createdAt || null,
+        members: Array.isArray(project.members) ? project.members : [],
+        memberCount: Number(project.memberCount) || (Array.isArray(project.members) ? project.members.length : 0),
         tasksSummary: {
             total: Number(project.taskTotal) || 0,
             completed: Number(project.taskCompleted) || 0,
@@ -112,7 +115,7 @@ export function createProjectService(projectRepository) {
                 teamId,
             }))
             project.canManage = true
-            await cacheDel(`projects:${organizationId}:${userId}`)
+            await cacheDelByPrefix(`projects:${organizationId}:`)
             return project
         },
 
@@ -192,7 +195,7 @@ export function createProjectService(projectRepository) {
             const updatedProject = presentProject(await projectRepository.updateForManager({ projectId, userId, changes }))
             updatedProject.canManage = true
             if (updatedProject.organizationId) {
-                await cacheDel(`projects:${updatedProject.organizationId}:${userId}`)
+                await cacheDelByPrefix(`projects:${updatedProject.organizationId}:`)
             }
             return updatedProject
         },
@@ -203,9 +206,9 @@ export function createProjectService(projectRepository) {
 
             const project = await projectRepository.deleteForManager({ projectId, userId })
             if (project?.organizationId) {
-                await cacheDel(`projects:${project.organizationId}:${userId}`)
+                await cacheDelByPrefix(`projects:${project.organizationId}:`)
             }
-            return { id: projectId, deleted: true }
+            return { id: projectId, organizationId: project?.organizationId || null, deleted: true }
         },
     }
 }

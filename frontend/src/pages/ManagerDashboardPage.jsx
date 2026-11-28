@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { getOrganizations, getOrganizationMembers } from '../services/organizationService.js'
 import { getOverview } from '../services/analyticsService.js'
-import { getCurrentUser } from '../services/authService.js'
+import { getCurrentUser, getAccessToken } from '../services/authService.js'
+import { connectSocket } from '../services/socketService.js'
 import { getNotifications } from '../services/notificationService.js'
 import {
     createProject,
@@ -226,6 +227,29 @@ export default function ManagerDashboardPage({ view = 'overview' }) {
             setError(requestError.message || 'Unable to load Manager dashboard data.')
         }
     }, [])
+
+    useEffect(() => {
+        if (!organizationId) return
+        const socket = connectSocket(getAccessToken())
+        if (!socket) return
+        const refresh = () => {
+            loadDashboard(organizationId)
+        }
+        const events = [
+            'project:created',
+            'project:updated',
+            'project:archived',
+            'project:deleted',
+            'project:member_added',
+            'project:member-added',
+            'project:member_removed',
+            'project:member-removed',
+        ]
+        events.forEach((evt) => socket.on(evt, refresh))
+        return () => {
+            events.forEach((evt) => socket.off(evt, refresh))
+        }
+    }, [organizationId, loadDashboard])
 
     useEffect(() => {
         let current = true

@@ -12,7 +12,8 @@ import {
 import { getProjects, createProject, updateProject, addProjectMember } from '../services/projectService.js'
 import { getTeams, createTeam, updateTeam, addTeamMember, removeTeamMember } from '../services/teamService.js'
 import { getOverview } from '../services/analyticsService.js'
-import { authenticatedRequest } from '../services/authService.js'
+import { authenticatedRequest, getAccessToken } from '../services/authService.js'
+import { connectSocket } from '../services/socketService.js'
 import { getUserInitials } from '../constants/avatarOptions.js'
 import '../App.css'
 
@@ -171,6 +172,37 @@ export default function AdminPage() {
             .catch((err) => setError(err.message))
             .finally(() => setIsLoading(false))
     }, [organizationId, organizations])
+
+    useEffect(() => {
+        if (!organizationId) return
+        const socket = connectSocket(getAccessToken())
+        if (!socket) return
+        const refreshAdminProjects = () => {
+            Promise.all([
+                getProjects(organizationId),
+                getOverview(organizationId).catch(() => null),
+            ])
+                .then(([loadedProjects, loadedOverview]) => {
+                    if (Array.isArray(loadedProjects)) setProjects([...loadedProjects])
+                    if (loadedOverview) setOverview(loadedOverview)
+                })
+                .catch(() => null)
+        }
+        const events = [
+            'project:created',
+            'project:updated',
+            'project:archived',
+            'project:deleted',
+            'project:member_added',
+            'project:member-added',
+            'project:member_removed',
+            'project:member-removed',
+        ]
+        events.forEach((evt) => socket.on(evt, refreshAdminProjects))
+        return () => {
+            events.forEach((evt) => socket.off(evt, refreshAdminProjects))
+        }
+    }, [organizationId])
 
     const activeOrg = organizations.find((organization) => organization.id === organizationId) || null
     const userRole = (activeOrg?.role || 'MEMBER').toUpperCase()

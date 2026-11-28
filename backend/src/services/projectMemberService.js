@@ -1,3 +1,5 @@
+import { cacheDelByPrefix } from '../config/redis.js'
+
 function serviceError(message, statusCode) {
     const error = new Error(message)
     error.statusCode = statusCode
@@ -13,14 +15,22 @@ export function createProjectMemberService(projectMemberRepository) {
         async add(projectId, memberUserId, userId) {
             if (!projectId || !memberUserId) throw serviceError('Project and member are required', 400)
             if (!userId) throw serviceError('Authentication required', 401)
-            await projectMemberRepository.addMember({ projectId, userId, memberUserId })
+            const result = await projectMemberRepository.addMember({ projectId, userId, memberUserId })
+            if (result?.organizationId) {
+                await cacheDelByPrefix(`projects:${result.organizationId}:`)
+                return { projectId, userId: memberUserId, organizationId: result.organizationId }
+            }
             return { projectId, userId: memberUserId }
         },
 
         async remove(projectId, memberUserId, userId) {
             if (!projectId || !memberUserId) throw serviceError('Project and member are required', 400)
             if (!userId) throw serviceError('Authentication required', 401)
-            await projectMemberRepository.removeMember({ projectId, userId, memberUserId })
+            const result = await projectMemberRepository.removeMember({ projectId, userId, memberUserId })
+            if (result?.organizationId) {
+                await cacheDelByPrefix(`projects:${result.organizationId}:`)
+                return { projectId, userId: memberUserId, organizationId: result.organizationId }
+            }
             return { projectId, userId: memberUserId }
         },
 

@@ -148,12 +148,47 @@ export default function TeamsPage() {
                 .catch((requestError) => setError(requestError.message))
         }
 
+        function handleProjectSync() {
+            if (!organizationId) return
+            Promise.all([getTeams(organizationId), getProjects(organizationId)])
+                .then(([loadedTeams, loadedProjects]) => {
+                    const teamList = Array.isArray(loadedTeams) ? loadedTeams : []
+                    const projectList = Array.isArray(loadedProjects) ? loadedProjects : []
+                    setTeams(teamList.map((t, idx) => {
+                        const managerMember = (t.members || []).find((m) => m.user?.role === 'MANAGER' || m.user?.role === 'ADMIN')
+                        const squadProjects = projectList
+                            .filter((project) => project.teamId === t.id)
+                            .map((project) => project.name)
+                        return {
+                            id: t.id || `team-${idx}`,
+                            name: t.name,
+                            department: inferDepartment(t.name, t.department),
+                            description: t.description || '',
+                            lead: managerMember?.user?.name
+                                ? `${managerMember.user.name} (${managerMember.user.role})`
+                                : 'Not designated',
+                            projects: squadProjects,
+                            members: Array.isArray(t.members) ? t.members : [],
+                        }
+                    }))
+                })
+                .catch(() => null)
+        }
+
         socket.on('organization:member-added', handleMemberAdded)
         socket.on('member:added', handleMemberAdded)
+        socket.on('project:created', handleProjectSync)
+        socket.on('project:updated', handleProjectSync)
+        socket.on('project:archived', handleProjectSync)
+        socket.on('project:deleted', handleProjectSync)
 
         return () => {
             socket.off('organization:member-added', handleMemberAdded)
             socket.off('member:added', handleMemberAdded)
+            socket.off('project:created', handleProjectSync)
+            socket.off('project:updated', handleProjectSync)
+            socket.off('project:archived', handleProjectSync)
+            socket.off('project:deleted', handleProjectSync)
         }
     }, [organizationId])
 
