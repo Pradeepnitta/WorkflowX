@@ -4,6 +4,7 @@ import { register, sendOtp, verifyOtp } from '../services/authService.js'
 import { createOrganization } from '../services/organizationService.js'
 import AuthShell from '../components/AuthShell.jsx'
 import '../App.css'
+import './RegisterPage.css'
 
 const WORKSPACE_ROLES = [
     {
@@ -372,21 +373,28 @@ function RegisterPage() {
                         </label>
 
                         <div className="auth-field">
-                            <span style={{ fontSize: 13, fontWeight: 600 }}>Organization role</span>
-                            <div className="auth-role-grid">
+                            <span style={{ fontSize: 13, fontWeight: 600, color: '#27272a' }}>Organization role</span>
+                            <div className="register-role-grid" role="radiogroup" aria-label="Organization role">
                                 {WORKSPACE_ROLES.map((roleOption) => {
                                     const active = selectedRole === roleOption.key
                                     return (
                                         <button
                                             key={roleOption.key}
                                             type="button"
-                                            className={`auth-role-option ${active ? 'is-selected' : ''}`}
+                                            role="radio"
+                                            aria-checked={active}
+                                            className={`register-role-card ${active ? 'is-selected' : ''}`}
                                             onClick={() => setSelectedRole(roleOption.key)}
                                         >
-                                            <span className="auth-role-mark">{roleOption.mark}</span>
-                                            <span>
-                                                <strong>{roleOption.title}</strong>
-                                                <small>{roleOption.description}</small>
+                                            <span className={`register-role-badge role-${roleOption.key}`}>
+                                                {roleOption.mark}
+                                            </span>
+                                            <span className="register-role-copy">
+                                                <strong className="register-role-title">{roleOption.title}</strong>
+                                                <small className="register-role-desc">{roleOption.description}</small>
+                                            </span>
+                                            <span className="register-role-check" aria-hidden="true">
+                                                {active ? '✓' : ''}
                                             </span>
                                         </button>
                                     )

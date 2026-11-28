@@ -1,0 +1,106 @@
+/* RegisterPage.css — Clean 2x2 Organization Role Selector */
+
+.register-role-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 6px;
+}
+
+.register-role-card {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: 11px;
+    padding: 13px 14px;
+    border-radius: 12px;
+    border: 1.5px solid #e4e4e7;
+    background: #ffffff;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease, transform 0.12s ease;
+}
+
+.register-role-card:hover {
+    border-color: #c7d2fe;
+    background: #fafaff;
+    transform: translateY(-1px);
+}
+
+.register-role-card.is-selected {
+    border-color: #5b4beb;
+    background: #f5f3ff;
+    box-shadow: 0 0 0 3px rgba(91, 75, 235, 0.12);
+}
+
+.register-role-badge {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Space Grotesk', 'Inter', sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    flex-shrink: 0;
+    margin-top: 1px;
+}
+
+.register-role-badge.role-ADMIN { background: #fee2e2; color: #b91c1c; }
+.register-role-badge.role-MANAGER { background: #eef2ff; color: #4f46e5; }
+.register-role-badge.role-MEMBER { background: #ecfdf5; color: #059669; }
+.register-role-badge.role-VIEWER { background: #f4f4f5; color: #52525b; }
+
+.register-role-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    padding-right: 18px;
+}
+
+.register-role-title {
+    display: block;
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #18181b;
+    line-height: 1.25;
+}
+
+.register-role-desc {
+    display: block;
+    font-size: 11.5px;
+    line-height: 1.42;
+    color: #71717a;
+}
+
+.register-role-check {
+    position: absolute;
+    top: 11px;
+    right: 11px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: 1.5px solid #d4d4d8;
+    background: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    font-weight: 700;
+    color: transparent;
+    transition: all 0.15s ease;
+}
+
+.register-role-card.is-selected .register-role-check {
+    border-color: #5b4beb;
+    background: #5b4beb;
+    color: #fff;
+}
+
+@media (max-width: 600px) {
+    .register-role-grid {
+        grid-template-columns: 1fr;
+    }
+}
