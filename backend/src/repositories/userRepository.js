@@ -38,8 +38,8 @@ export async function createUser(data) {
                 `INSERT INTO "AuditLog" (
                     id, "actorUserId", action, "resourceType", "resourceId", result, details, "createdAt"
                  )
-                 VALUES ($1, $2, 'SYSTEM_ADMIN_BOOTSTRAPPED', 'USER', $2, 'SUCCESS', $3::jsonb, $4)`,
-                [randomUUID(), id, JSON.stringify({ source: 'protected_registration' }), now]
+                 VALUES ($1, $2, 'SYSTEM_ADMIN_BOOTSTRAPPED', 'USER', $3, 'SUCCESS', $4::jsonb, $5)`,
+                [randomUUID(), id, id, JSON.stringify({ source: 'protected_registration' }), now]
             )
         }
         return res.rows[0]
