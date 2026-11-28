@@ -1,4 +1,5 @@
 import { hashPassword } from '../utils/password.js'
+import { markUserAccountStatus } from '../middleware/authenticate.js'
 
 const allowedAccountStatuses = new Set(['ACTIVE', 'INACTIVE', 'SUSPENDED'])
 const allowedSystemRoles = new Set(['USER', 'ADMIN'])
@@ -108,17 +109,23 @@ export function createSystemAdminService(systemAdminRepository) {
                 if (!allowedAccountStatuses.has(changes.accountStatus)) throw serviceError('Invalid account status', 400)
             }
             if (Object.keys(changes).length === 0) throw serviceError('At least one account field is required', 400)
-            return systemAdminRepository.updateUser({ actorUserId, targetUserId, changes })
+            const updated = await systemAdminRepository.updateUser({ actorUserId, targetUserId, changes })
+            if (changes.accountStatus !== undefined) {
+                markUserAccountStatus(targetUserId, changes.accountStatus)
+            }
+            return updated
         },
 
         async deactivateUser(actorUserId, targetUserId) {
             await requireAdmin(actorUserId)
             if (!uuidPattern.test(targetUserId || '')) throw serviceError('User ID must be valid', 400)
-            return systemAdminRepository.updateUser({
+            const updated = await systemAdminRepository.updateUser({
                 actorUserId,
                 targetUserId,
                 changes: { accountStatus: 'INACTIVE' },
             })
+            markUserAccountStatus(targetUserId, 'INACTIVE')
+            return updated
         },
 
         async auditLogs(actorUserId, input = {}) {

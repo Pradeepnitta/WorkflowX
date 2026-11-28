@@ -86,7 +86,8 @@ export async function findMembers(organizationId) {
     const res = await query(
         `SELECT DISTINCT ON (u.id)
                 om."organizationId", om."userId", om.role, om."joinedAt",
-                u.id as "u_id", u.name as "u_name", u.email as "u_email", u."avatarUrl" as "u_avatarUrl"
+                u.id as "u_id", u.name as "u_name", u.email as "u_email", u."avatarUrl" as "u_avatarUrl",
+                u."accountStatus" as "u_accountStatus", u."systemRole" as "u_systemRole"
          FROM "OrganizationMember" om
          JOIN "User" u ON om."userId" = u.id
          JOIN "Organization" o ON om."organizationId" = o.id
@@ -105,6 +106,8 @@ export async function findMembers(organizationId) {
             name: r.u_name,
             email: r.u_email,
             avatarUrl: r.u_avatarUrl,
+            accountStatus: r.u_accountStatus || 'ACTIVE',
+            systemRole: r.u_systemRole || 'USER',
         },
     }))
 

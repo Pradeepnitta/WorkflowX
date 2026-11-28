@@ -17,6 +17,7 @@ import AdminPage from './pages/AdminPage.jsx'
 import SystemAdminPage from './pages/SystemAdminPage.jsx'
 import ManagerDashboardPage from './pages/ManagerDashboardPage.jsx'
 import DeveloperDashboardPage from './pages/DeveloperDashboardPage.jsx'
+import NotFoundPage from './pages/NotFoundPage.jsx'
 import './App.css'
 
 function DashboardHomeRoute() {
@@ -78,6 +79,42 @@ function NonDeveloperRoute({ children }) {
     return children
 }
 
+function AdminRoute({ children }) {
+    const { user, organization, organizationLoaded } = useOutletContext()
+
+    if (!organizationLoaded) {
+        return <main className="feature-page"><p className="loading-state">Loading your workspace…</p></main>
+    }
+
+    const role = String(organization?.role || '').toUpperCase()
+    const isSystemAdmin = user?.systemRole === 'ADMIN' && user?.accountStatus === 'ACTIVE'
+    if (role !== 'ADMIN' && !isSystemAdmin) {
+        if (role === 'MANAGER') return <Navigate to="/manager" replace />
+        if (role === 'MEMBER') return <Navigate to="/developer" replace />
+        return <Navigate to="/" replace />
+    }
+
+    return children
+}
+
+function SystemAdminRoute({ children }) {
+    const { user, organization, organizationLoaded } = useOutletContext()
+
+    if (!organizationLoaded) {
+        return <main className="feature-page"><p className="loading-state">Loading your workspace…</p></main>
+    }
+
+    const isSystemAdmin = user?.systemRole === 'ADMIN' && user?.accountStatus === 'ACTIVE'
+    if (!isSystemAdmin) {
+        const role = String(organization?.role || '').toUpperCase()
+        if (role === 'MANAGER') return <Navigate to="/manager" replace />
+        if (role === 'MEMBER') return <Navigate to="/developer" replace />
+        return <Navigate to="/" replace />
+    }
+
+    return children
+}
+
 function TasksRoute() {
     const { organization, organizationLoaded } = useOutletContext()
 
@@ -133,8 +170,8 @@ function App() {
                     <Route path="/projects" element={<DeveloperWorkspaceRoute view="projects" fallback={<ProjectsPage />} />} />
                     <Route path="/teams" element={<DeveloperWorkspaceRoute view="team" fallback={<TeamsPage />} />} />
                         <Route path="/members" element={<OrganizationMembersPage />} />
-                    <Route path="/admin" element={<NonDeveloperRoute><AdminPage /></NonDeveloperRoute>} />
-                    <Route path="/system-admin" element={<NonDeveloperRoute><SystemAdminPage /></NonDeveloperRoute>} />
+                    <Route path="/admin" element={<AdminRoute><AdminPage /></AdminRoute>} />
+                    <Route path="/system-admin" element={<SystemAdminRoute><SystemAdminPage /></SystemAdminRoute>} />
                     <Route path="/analytics" element={<DeveloperWorkspaceRoute view="performance" fallback={<AnalyticsPage />} />} />
                         <Route path="/notifications" element={<InboxPage />} />
                         <Route path="/search" element={<SearchPage />} />
@@ -144,7 +181,7 @@ function App() {
                 </Route>
 
                 {/* Catch-all Fallback Route */}
-                <Route path="*" element={<Navigate to="/" replace />} />
+                <Route path="*" element={<NotFoundPage />} />
             </Routes>
         </BrowserRouter>
     )

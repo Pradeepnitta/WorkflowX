@@ -182,15 +182,34 @@ export default function AppLayout() {
             if (!deletedId) return
             setProjects((prev) => prev.filter((p) => p.id !== deletedId))
         }
+        function handleOrgSync() {
+            getOrganizations()
+                .then((orgs) => {
+                    const rolePriority = { ADMIN: 0, MANAGER: 1, MEMBER: 2, VIEWER: 3 }
+                    const preferredOrganization = [...(Array.isArray(orgs) ? orgs : [])]
+                        .sort((left, right) =>
+                            (rolePriority[String(left.role || '').toUpperCase()] ?? 4)
+                            - (rolePriority[String(right.role || '').toUpperCase()] ?? 4)
+                        )[0]
+                    setOrganization(preferredOrganization || null)
+                })
+                .catch(() => null)
+        }
         socket.on('project:created', handleProjectCreated)
         socket.on('project:updated', handleProjectUpdated)
         socket.on('project:archived', handleProjectUpdated)
         socket.on('project:deleted', handleProjectDeleted)
+        socket.on('organization:member-updated', handleOrgSync)
+        socket.on('organization:member-removed', handleOrgSync)
+        socket.on('organization:updated', handleOrgSync)
         return () => {
             socket.off('project:created', handleProjectCreated)
             socket.off('project:updated', handleProjectUpdated)
             socket.off('project:archived', handleProjectUpdated)
             socket.off('project:deleted', handleProjectDeleted)
+            socket.off('organization:member-updated', handleOrgSync)
+            socket.off('organization:member-removed', handleOrgSync)
+            socket.off('organization:updated', handleOrgSync)
         }
     }, [authVersion, organization?.id, organization?.role])
 
@@ -454,20 +473,12 @@ export default function AppLayout() {
                                 <span className="nav-icon">◌</span>Inbox
                                 {unreadCount > 0 && <span className="nav-count">{unreadCount}</span>}
                             </NavLink>
-                            {isDeveloper ? (
-                                <>
-                                    <NavLink to="/profile" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-                                        <span className="nav-icon">♙</span>Profile
-                                    </NavLink>
-                                    <NavLink to="/settings" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-                                        <span className="nav-icon">⚙</span>Settings
-                                    </NavLink>
-                                </>
-                            ) : (
-                                <NavLink to="/settings" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-                                    <span className="nav-icon">⚙</span>Settings
-                                </NavLink>
-                            )}
+                            <NavLink to="/profile" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
+                                <span className="nav-icon">♙</span>Profile
+                            </NavLink>
+                            <NavLink to="/settings" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
+                                <span className="nav-icon">⚙</span>Settings
+                            </NavLink>
                         </>
                     )}
                 </nav>

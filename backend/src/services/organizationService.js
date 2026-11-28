@@ -49,6 +49,8 @@ export function createOrganizationService(organizationRepository) {
                 name: m.user.name,
                 email: m.user.email,
                 avatarUrl: m.user.avatarUrl || null,
+                accountStatus: m.user.accountStatus || 'ACTIVE',
+                systemRole: m.user.systemRole || 'USER',
                 role: m.role,
                 joinedAt: m.joinedAt,
             }))
