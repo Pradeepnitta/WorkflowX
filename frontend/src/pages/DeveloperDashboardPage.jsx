@@ -200,6 +200,16 @@ export default function DeveloperDashboardPage({ view = 'overview' }) {
             'project:member-added',
             'project:member_removed',
             'project:member-removed',
+            'team:created',
+            'team:updated',
+            'team:deleted',
+            'team:member-added',
+            'team:member-removed',
+            'organization:member-updated',
+            'organization:member-removed',
+            'task:created',
+            'task:updated',
+            'task:deleted',
         ]
         events.forEach((evt) => socket.on(evt, refreshWorkspace))
         return () => {

@@ -176,19 +176,33 @@ export default function TeamsPage() {
         }
 
         socket.on('organization:member-added', handleMemberAdded)
+        socket.on('organization:member-updated', handleMemberAdded)
+        socket.on('organization:member-removed', handleMemberAdded)
         socket.on('member:added', handleMemberAdded)
         socket.on('project:created', handleProjectSync)
         socket.on('project:updated', handleProjectSync)
         socket.on('project:archived', handleProjectSync)
         socket.on('project:deleted', handleProjectSync)
+        socket.on('team:created', handleProjectSync)
+        socket.on('team:updated', handleProjectSync)
+        socket.on('team:deleted', handleProjectSync)
+        socket.on('team:member-added', handleProjectSync)
+        socket.on('team:member-removed', handleProjectSync)
 
         return () => {
             socket.off('organization:member-added', handleMemberAdded)
+            socket.off('organization:member-updated', handleMemberAdded)
+            socket.off('organization:member-removed', handleMemberAdded)
             socket.off('member:added', handleMemberAdded)
             socket.off('project:created', handleProjectSync)
             socket.off('project:updated', handleProjectSync)
             socket.off('project:archived', handleProjectSync)
             socket.off('project:deleted', handleProjectSync)
+            socket.off('team:created', handleProjectSync)
+            socket.off('team:updated', handleProjectSync)
+            socket.off('team:deleted', handleProjectSync)
+            socket.off('team:member-added', handleProjectSync)
+            socket.off('team:member-removed', handleProjectSync)
         }
     }, [organizationId])
 

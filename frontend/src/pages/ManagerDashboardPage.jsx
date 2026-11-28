@@ -251,6 +251,14 @@ export default function ManagerDashboardPage({ view = 'overview' }) {
             'project:member-added',
             'project:member_removed',
             'project:member-removed',
+            'team:created',
+            'team:updated',
+            'team:deleted',
+            'team:member-added',
+            'team:member-removed',
+            'organization:member-added',
+            'organization:member-updated',
+            'organization:member-removed',
         ]
         events.forEach((evt) => socket.on(evt, refresh))
         return () => {

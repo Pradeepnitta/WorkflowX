@@ -11,6 +11,13 @@ export function markUserAccountStatus(userId, accountStatus) {
     }
 }
 
+export function hydrateDeactivatedUsers(userIds = []) {
+    deactivatedUserIds.clear()
+    for (const id of userIds) {
+        if (id) deactivatedUserIds.add(id)
+    }
+}
+
 function authenticationError(message, statusCode = 401) {
     const error = new Error(message)
     error.statusCode = statusCode
