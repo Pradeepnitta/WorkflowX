@@ -1,4 +1,5 @@
 import { broadcastNotificationEvent, broadcastTaskEvent } from '../sockets/socketServer.js'
+import { assertValidCreationDates, extractDateOnlyString, parseDateInput } from '../utils/dateUtils.js'
 import {
     cancelTaskDeadlineNotifications,
     enqueueNotificationJob,
@@ -25,10 +26,7 @@ function serviceError(message, statusCode) {
 
 function parseDate(value, label) {
     if (value === undefined) return undefined
-    if (value === null || value === '') return null
-    const date = value instanceof Date ? value : new Date(value)
-    if (Number.isNaN(date.getTime())) throw serviceError(`${label} must be valid`, 400)
-    return date
+    return parseDateInput(value, label, serviceError)
 }
 
 function parseProgress(value) {
@@ -105,9 +103,7 @@ export function createProjectTaskService(
             if (!['TODO', 'IN_PROGRESS'].includes(status)) {
                 throw serviceError('New tasks must start as TODO or IN_PROGRESS', 400)
             }
-            if (startDate && dueDate && dueDate < startDate) {
-                throw serviceError('Due date cannot be earlier than the start date', 400)
-            }
+            assertValidCreationDates(startDate, dueDate, serviceError)
             if (!userId) throw serviceError('Authentication required', 401)
 
             const task = presentTask(await projectTaskRepository.createForProject({
@@ -171,7 +167,7 @@ export function createProjectTaskService(
             if (input.teamId !== undefined) changes.teamId = input.teamId || null
             if (input.progress !== undefined) changes.progress = parseProgress(input.progress)
             if (Object.keys(changes).length === 0) throw serviceError('At least one task field is required', 400)
-            if (changes.startDate && changes.dueDate && changes.dueDate < changes.startDate) {
+            if (changes.startDate && changes.dueDate && extractDateOnlyString(changes.dueDate) < extractDateOnlyString(changes.startDate)) {
                 throw serviceError('Due date cannot be earlier than the start date', 400)
             }
 

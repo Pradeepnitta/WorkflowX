@@ -18,6 +18,12 @@ import {
     updateProjectTask,
 } from '../services/projectService.js'
 import { getTeams } from '../services/teamService.js'
+import {
+    getDueDateMin,
+    getStartDateMin,
+    toDateInputValue,
+    validateDateRange,
+} from '../utils/dateUtils.js'
 import '../App.css'
 import './ManagerDashboardPage.css'
 
@@ -207,6 +213,7 @@ export default function ManagerDashboardPage({ view = 'overview' }) {
     const [creatingProject, setCreatingProject] = useState(false)
     const [editingTask, setEditingTask] = useState(null)
     const [taskForm, setTaskForm] = useState(EMPTY_FORM)
+    const [taskFormError, setTaskFormError] = useState('')
     const [reviewTask, setReviewTask] = useState(null)
     const [reviewDetails, setReviewDetails] = useState({ comments: [], attachments: [], history: [] })
     const [reviewFeedback, setReviewFeedback] = useState('')
@@ -377,11 +384,12 @@ export default function ManagerDashboardPage({ view = 'overview' }) {
 
     function openEditTask(task) {
         setEditingTask(task)
+        setTaskFormError('')
         setTaskForm({
             ...EMPTY_FORM,
             ...task,
-            startDate: task.startDate ? new Date(task.startDate).toISOString().slice(0, 10) : '',
-            dueDate: task.dueDate ? new Date(task.dueDate).toISOString().slice(0, 10) : '',
+            startDate: toDateInputValue(task.startDate),
+            dueDate: toDateInputValue(task.dueDate),
             progress: Number(task.progress || 0),
         })
         setShowTaskForm(true)
@@ -390,9 +398,21 @@ export default function ManagerDashboardPage({ view = 'overview' }) {
     async function saveTask(event) {
         event.preventDefault()
         if (savingRef.current) return
+        const dateError = validateDateRange({
+            startDate: taskForm.startDate,
+            dueDate: taskForm.dueDate,
+            isEditing: Boolean(editingTask),
+            initialStartDate: toDateInputValue(editingTask?.startDate),
+            initialDueDate: toDateInputValue(editingTask?.dueDate),
+        })
+        if (dateError) {
+            setTaskFormError(dateError)
+            return
+        }
         savingRef.current = true
         setSaving(true)
         setError('')
+        setTaskFormError('')
         setSuccessMessage('')
         try {
             const payload = {
@@ -916,6 +936,11 @@ export default function ManagerDashboardPage({ view = 'overview' }) {
                             <div><p className="eyebrow">Task management</p><h2>{editingTask ? 'Edit task' : 'Create project task'}</h2></div>
                             <button type="button" className="icon-button" onClick={() => setShowTaskForm(false)} aria-label="Close">×</button>
                         </div>
+                        {taskFormError && (
+                            <p role="alert" style={{ margin: '0 0 8px', padding: '8px 12px', borderRadius: 8, background: '#fef2f2', color: '#b91c1c', fontSize: 13 }}>
+                                {taskFormError}
+                            </p>
+                        )}
                         <label>Title<input required value={taskForm.title} onChange={(event) => setTaskForm({ ...taskForm, title: event.target.value })} /></label>
                         <label>Description<textarea rows={3} value={taskForm.description || ''} onChange={(event) => setTaskForm({ ...taskForm, description: event.target.value })} /></label>
                         <div className="manager-form-grid">
@@ -948,8 +973,53 @@ export default function ManagerDashboardPage({ view = 'overview' }) {
                                 {editingTask?.status === 'IN_REVIEW' && <option value="IN_REVIEW">In review</option>}
                             </select></label>
                             <label>Progress (%)<input type="number" min="0" max="100" step="1" value={taskForm.progress} onChange={(event) => setTaskForm({ ...taskForm, progress: event.target.value })} /></label>
-                            <label>Start date<input type="date" value={taskForm.startDate} onChange={(event) => setTaskForm({ ...taskForm, startDate: event.target.value })} /></label>
-                            <label>Due date<input type="date" min={taskForm.startDate || undefined} value={taskForm.dueDate} onChange={(event) => setTaskForm({ ...taskForm, dueDate: event.target.value })} /></label>
+                            <label>Start date<input
+                                type="date"
+                                min={getStartDateMin({
+                                    isEditing: Boolean(editingTask),
+                                    initialStartDate: toDateInputValue(editingTask?.startDate),
+                                })}
+                                value={taskForm.startDate}
+                                onChange={(event) => {
+                                    const nextStart = event.target.value
+                                    const initialStartDate = toDateInputValue(editingTask?.startDate)
+                                    const initialDueDate = toDateInputValue(editingTask?.dueDate)
+                                    const shouldClearDue = Boolean(taskForm.dueDate && nextStart && taskForm.dueDate < nextStart)
+                                    const nextDue = shouldClearDue ? '' : taskForm.dueDate
+                                    setTaskForm({ ...taskForm, startDate: nextStart, dueDate: nextDue })
+                                    const dateError = validateDateRange({
+                                        startDate: nextStart,
+                                        dueDate: nextDue,
+                                        isEditing: Boolean(editingTask),
+                                        initialStartDate,
+                                        initialDueDate,
+                                    })
+                                    setTaskFormError(
+                                        dateError || (shouldClearDue ? 'Due date was cleared because it was earlier than the new start date.' : '')
+                                    )
+                                }}
+                            /></label>
+                            <label>Due date<input
+                                type="date"
+                                min={getDueDateMin(taskForm.startDate, {
+                                    isEditing: Boolean(editingTask),
+                                    initialDueDate: toDateInputValue(editingTask?.dueDate),
+                                })}
+                                value={taskForm.dueDate}
+                                onChange={(event) => {
+                                    const nextDue = event.target.value
+                                    setTaskForm({ ...taskForm, dueDate: nextDue })
+                                    setTaskFormError(
+                                        validateDateRange({
+                                            startDate: taskForm.startDate,
+                                            dueDate: nextDue,
+                                            isEditing: Boolean(editingTask),
+                                            initialStartDate: toDateInputValue(editingTask?.startDate),
+                                            initialDueDate: toDateInputValue(editingTask?.dueDate),
+                                        })
+                                    )
+                                }}
+                            /></label>
                         </div>
                         <div className="manager-modal-actions">
                             <button type="button" className="secondary-button" onClick={() => setShowTaskForm(false)}>Cancel</button>

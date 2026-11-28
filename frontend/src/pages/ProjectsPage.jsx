@@ -16,6 +16,13 @@ import {
 import { connectSocket } from '../services/socketService.js'
 import { getTeams } from '../services/teamService.js'
 import { getUserInitials } from '../constants/avatarOptions.js'
+import {
+    getDueDateMin,
+    getStartDateMin,
+    getTodayDateString,
+    toDateInputValue,
+    validateDateRange,
+} from '../utils/dateUtils.js'
 import '../App.css'
 import './ProjectsPage.css'
 
@@ -77,13 +84,6 @@ function formatDate(value) {
     const date = new Date(value)
     if (Number.isNaN(date.getTime())) return '—'
     return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
-}
-
-function toDateInputValue(value) {
-    if (!value) return ''
-    const date = new Date(value)
-    if (Number.isNaN(date.getTime())) return ''
-    return date.toISOString().slice(0, 10)
 }
 
 function getProgressMetrics(project) {
@@ -418,8 +418,17 @@ export default function ProjectsPage() {
             setFormError('Project name must be at least 2 characters.')
             return
         }
-        if (projectForm.startDate && projectForm.dueDate && projectForm.dueDate < projectForm.startDate) {
-            setFormError('Due date cannot be earlier than start date.')
+        const initialStartDate = editingProject ? toDateInputValue(editingProject.startDate) : ''
+        const initialDueDate = editingProject ? toDateInputValue(editingProject.dueDate) : ''
+        const dateError = validateDateRange({
+            startDate: projectForm.startDate,
+            dueDate: projectForm.dueDate,
+            isEditing: Boolean(editingProject),
+            initialStartDate,
+            initialDueDate,
+        })
+        if (dateError) {
+            setFormError(dateError)
             return
         }
         setSavingProject(true)
@@ -525,6 +534,13 @@ export default function ProjectsPage() {
         event.preventDefault()
         if (!detailsProject || taskSaving) return
         if (!taskForm.title.trim()) return
+        if (taskForm.dueDate) {
+            const dateError = validateDateRange({ dueDate: taskForm.dueDate, isEditing: false })
+            if (dateError) {
+                setError(dateError)
+                return
+            }
+        }
         setTaskSaving(true)
         try {
             await createProjectTask({
@@ -1340,8 +1356,33 @@ export default function ProjectsPage() {
                                 <input
                                     id="project-start-input"
                                     type="date"
+                                    min={getStartDateMin({
+                                        isEditing: Boolean(editingProject),
+                                        initialStartDate: editingProject ? toDateInputValue(editingProject.startDate) : '',
+                                    })}
                                     value={projectForm.startDate}
-                                    onChange={(event) => setProjectForm((prev) => ({ ...prev, startDate: event.target.value }))}
+                                    onChange={(event) => {
+                                        const nextStart = event.target.value
+                                        const initialStartDate = editingProject ? toDateInputValue(editingProject.startDate) : ''
+                                        const initialDueDate = editingProject ? toDateInputValue(editingProject.dueDate) : ''
+                                        const shouldClearDue = Boolean(projectForm.dueDate && nextStart && projectForm.dueDate < nextStart)
+                                        const nextDue = shouldClearDue ? '' : projectForm.dueDate
+                                        setProjectForm((prev) => ({
+                                            ...prev,
+                                            startDate: nextStart,
+                                            dueDate: nextDue,
+                                        }))
+                                        const dateError = validateDateRange({
+                                            startDate: nextStart,
+                                            dueDate: nextDue,
+                                            isEditing: Boolean(editingProject),
+                                            initialStartDate,
+                                            initialDueDate,
+                                        })
+                                        setFormError(
+                                            dateError || (shouldClearDue ? 'Due date was cleared because it was earlier than the new start date.' : '')
+                                        )
+                                    }}
                                 />
                             </div>
 
@@ -1350,8 +1391,26 @@ export default function ProjectsPage() {
                                 <input
                                     id="project-due-input"
                                     type="date"
+                                    min={getDueDateMin(projectForm.startDate, {
+                                        isEditing: Boolean(editingProject),
+                                        initialDueDate: editingProject ? toDateInputValue(editingProject.dueDate) : '',
+                                    })}
                                     value={projectForm.dueDate}
-                                    onChange={(event) => setProjectForm((prev) => ({ ...prev, dueDate: event.target.value }))}
+                                    onChange={(event) => {
+                                        const nextDue = event.target.value
+                                        const initialStartDate = editingProject ? toDateInputValue(editingProject.startDate) : ''
+                                        const initialDueDate = editingProject ? toDateInputValue(editingProject.dueDate) : ''
+                                        setProjectForm((prev) => ({ ...prev, dueDate: nextDue }))
+                                        setFormError(
+                                            validateDateRange({
+                                                startDate: projectForm.startDate,
+                                                dueDate: nextDue,
+                                                isEditing: Boolean(editingProject),
+                                                initialStartDate,
+                                                initialDueDate,
+                                            })
+                                        )
+                                    }}
                                 />
                             </div>
 
@@ -1510,6 +1569,18 @@ export default function ProjectsPage() {
                                             <option value="HIGH">High</option>
                                             <option value="URGENT">Urgent</option>
                                         </select>
+                                        <input
+                                            type="date"
+                                            aria-label="Task due date"
+                                            min={getTodayDateString()}
+                                            value={taskForm.dueDate}
+                                            onChange={(event) => {
+                                                const nextDue = event.target.value
+                                                setTaskForm((prev) => ({ ...prev, dueDate: nextDue }))
+                                                setError(validateDateRange({ dueDate: nextDue, isEditing: false }))
+                                            }}
+                                            style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid var(--line)' }}
+                                        />
                                         <button type="submit" className="projects-primary-btn" disabled={taskSaving}>
                                             {taskSaving ? 'Adding...' : '+ Add Task'}
                                         </button>

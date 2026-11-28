@@ -6,6 +6,7 @@ import { getOrganizations, getOrganizationMembers } from '../services/organizati
 import { getProjects } from '../services/projectService.js'
 import { getCurrentUser } from '../services/authService.js'
 import { isTaskAssignedToUser } from './TasksPage.jsx'
+import { getTodayDateString, validateDateRange } from '../utils/dateUtils.js'
 import '../App.css'
 
 const columns = ['Todo', 'In progress', 'Review', 'Done']
@@ -369,6 +370,13 @@ export default function DashboardOverviewPage() {
     async function handleCreateTask(e) {
         e.preventDefault()
         if (!newTitle.trim()) return
+        if (!noDeadline && newDueDate) {
+            const dateError = validateDateRange({ dueDate: newDueDate, isEditing: false })
+            if (dateError) {
+                setError(dateError)
+                return
+            }
+        }
         setIsCreating(true)
         setError('')
         try {
@@ -1263,8 +1271,12 @@ export default function DashboardOverviewPage() {
                                         <input
                                             type="date"
                                             value={newDueDate}
-                                            min={new Date().toISOString().split('T')[0]}
-                                            onChange={(e) => setNewDueDate(e.target.value)}
+                                            min={getTodayDateString()}
+                                            onChange={(e) => {
+                                                const nextDue = e.target.value
+                                                setNewDueDate(nextDue)
+                                                setError(validateDateRange({ dueDate: nextDue, isEditing: false }))
+                                            }}
                                             style={{ flex: 1, padding: '7px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px' }}
                                         />
                                         <button

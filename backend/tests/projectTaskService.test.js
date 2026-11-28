@@ -23,23 +23,39 @@ test('project task service creates and lists project tasks', async () => {
         async cancel() {},
     })
 
-    const created = await service.create({ title: ' Ship API ', projectId: 'project-1', dueDate: '2026-10-01' }, 'user-1')
+    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+    const created = await service.create({ title: ' Ship API ', projectId: 'project-1', dueDate: tomorrow }, 'user-1')
     const listed = await service.list('project-1', 'user-1')
 
     assert.equal(created.title, 'Ship API')
     assert.equal(created.status, 'TODO')
     assert.equal(created.priority, 'MEDIUM')
-    assert.equal(created.dueDate.toISOString(), '2026-10-01T00:00:00.000Z')
+    assert.equal(created.dueDate.toISOString(), `${tomorrow}T00:00:00.000Z`)
     assert.deepEqual(listed, [created])
     assert.deepEqual(scheduledTasks, [created])
 })
 
-test('project task service rejects invalid task options', async () => {
+test('project task service rejects invalid task options and past dates', async () => {
     const service = createProjectTaskService({})
+    const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+    const future = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+    const earlierFuture = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
 
     await assert.rejects(
         service.create({ title: 'Task', projectId: 'project-1', priority: 'INVALID' }, 'user-1'),
         (error) => error.statusCode === 400,
+    )
+    await assert.rejects(
+        service.create({ title: 'Task', projectId: 'project-1', startDate: yesterday }, 'user-1'),
+        (error) => error.statusCode === 400 && /past/i.test(error.message),
+    )
+    await assert.rejects(
+        service.create({ title: 'Task', projectId: 'project-1', dueDate: yesterday }, 'user-1'),
+        (error) => error.statusCode === 400 && /past/i.test(error.message),
+    )
+    await assert.rejects(
+        service.create({ title: 'Task', projectId: 'project-1', startDate: future, dueDate: earlierFuture }, 'user-1'),
+        (error) => error.statusCode === 400 && /earlier/i.test(error.message),
     )
 })
 

@@ -17,19 +17,23 @@ test('project service creates and lists organization projects', async () => {
         },
     })
 
-    const created = await service.create({ name: ' Website refresh ', organizationId: 'organization-1', dueDate: '2026-10-01' }, 'user-1')
+    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+    const created = await service.create({ name: ' Website refresh ', organizationId: 'organization-1', dueDate: tomorrow }, 'user-1')
     const listed = await service.list('organization-1', 'user-1')
 
     assert.equal(created.name, 'Website refresh')
     assert.equal(created.status, 'PLANNING')
     assert.equal(created.visibility, 'ORGANIZATION')
     assert.equal(created.priority, 'MEDIUM')
-    assert.equal(created.dueDate.toISOString(), '2026-10-01T00:00:00.000Z')
+    assert.equal(created.dueDate.toISOString(), `${tomorrow}T00:00:00.000Z`)
     assert.deepEqual(listed, [created])
 })
 
-test('project service rejects invalid project options', async () => {
+test('project service rejects invalid project options and past dates', async () => {
     const service = createProjectService({})
+    const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+    const future = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+    const earlierFuture = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
 
     await assert.rejects(
         service.create({ name: 'Project', organizationId: 'organization-1', status: 'UNKNOWN' }, 'user-1'),
@@ -38,6 +42,18 @@ test('project service rejects invalid project options', async () => {
     await assert.rejects(
         service.create({ name: 'Project', organizationId: 'organization-1', dueDate: 'not-a-date' }, 'user-1'),
         (error) => error.statusCode === 400,
+    )
+    await assert.rejects(
+        service.create({ name: 'Project', organizationId: 'organization-1', startDate: yesterday }, 'user-1'),
+        (error) => error.statusCode === 400 && /past/i.test(error.message),
+    )
+    await assert.rejects(
+        service.create({ name: 'Project', organizationId: 'organization-1', dueDate: yesterday }, 'user-1'),
+        (error) => error.statusCode === 400 && /past/i.test(error.message),
+    )
+    await assert.rejects(
+        service.create({ name: 'Project', organizationId: 'organization-1', startDate: future, dueDate: earlierFuture }, 'user-1'),
+        (error) => error.statusCode === 400 && /earlier/i.test(error.message),
     )
 })
 

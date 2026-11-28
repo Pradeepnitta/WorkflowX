@@ -1,4 +1,5 @@
 import { cacheGet, cacheSet, cacheDelByPrefix } from '../config/redis.js'
+import { assertValidCreationDates, extractDateOnlyString, parseDateInput } from '../utils/dateUtils.js'
 
 const statuses = new Set(['PLANNING', 'ACTIVE', 'ON_HOLD', 'COMPLETED', 'ARCHIVED'])
 const visibilities = new Set(['ORGANIZATION', 'MEMBERS_ONLY'])
@@ -80,20 +81,9 @@ export function createProjectService(projectRepository) {
             const rawPriority = (input.priority || 'MEDIUM').toString().trim().toUpperCase()
             const priority = priorityAliases[rawPriority] || rawPriority
 
-            let startDate = null
-            if (input.startDate !== undefined && input.startDate !== null && input.startDate !== '') {
-                startDate = input.startDate instanceof Date ? input.startDate : new Date(input.startDate)
-                if (Number.isNaN(startDate.getTime())) throw serviceError('Start date must be valid', 400)
-            }
-
-            let dueDate = null
-            if (input.dueDate !== undefined && input.dueDate !== null && input.dueDate !== '') {
-                dueDate = input.dueDate instanceof Date ? input.dueDate : new Date(input.dueDate)
-                if (Number.isNaN(dueDate.getTime())) throw serviceError('Due date must be valid', 400)
-            }
-            if (startDate && dueDate && dueDate < startDate) {
-                throw serviceError('Deadline cannot be earlier than the start date', 400)
-            }
+            const startDate = parseDateInput(input.startDate, 'Start date', serviceError)
+            const dueDate = parseDateInput(input.dueDate, 'Due date', serviceError)
+            assertValidCreationDates(startDate, dueDate, serviceError)
 
             if (name.length < 2) throw serviceError('Project name must be at least 2 characters', 400)
             if (!organizationId) throw serviceError('Organization is required', 400)
@@ -167,24 +157,12 @@ export function createProjectService(projectRepository) {
                 changes.priority = normalizedPri
             }
             if (input.startDate !== undefined) {
-                if (input.startDate === null || input.startDate === '') {
-                    changes.startDate = null
-                } else {
-                    const parsed = input.startDate instanceof Date ? input.startDate : new Date(input.startDate)
-                    if (Number.isNaN(parsed.getTime())) throw serviceError('Start date must be valid', 400)
-                    changes.startDate = parsed
-                }
+                changes.startDate = parseDateInput(input.startDate, 'Start date', serviceError)
             }
             if (input.dueDate !== undefined) {
-                if (input.dueDate === null || input.dueDate === '') {
-                    changes.dueDate = null
-                } else {
-                    const parsed = input.dueDate instanceof Date ? input.dueDate : new Date(input.dueDate)
-                    if (Number.isNaN(parsed.getTime())) throw serviceError('Due date must be valid', 400)
-                    changes.dueDate = parsed
-                }
+                changes.dueDate = parseDateInput(input.dueDate, 'Due date', serviceError)
             }
-            if (changes.startDate && changes.dueDate && changes.dueDate < changes.startDate) {
+            if (changes.startDate && changes.dueDate && extractDateOnlyString(changes.dueDate) < extractDateOnlyString(changes.startDate)) {
                 throw serviceError('Deadline cannot be earlier than the start date', 400)
             }
             if (input.teamId !== undefined) {

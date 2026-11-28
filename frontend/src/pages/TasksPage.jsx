@@ -5,6 +5,7 @@ import { getOrganizations, getOrganizationMembers } from '../services/organizati
 import { getProjects } from '../services/projectService.js'
 import { getSocket } from '../services/socketService.js'
 import { getCurrentUser } from '../services/authService.js'
+import { getTodayDateString, validateDateRange } from '../utils/dateUtils.js'
 import '../App.css'
 
 const STATUSES = ['All tasks', 'Todo', 'In progress', 'Review', 'Done']
@@ -319,6 +320,14 @@ export default function TasksPage() {
         setIsCreating(true)
         setError('')
         setSuccessMessage('')
+        if (!noDeadline && dueDate) {
+            const dateError = validateDateRange({ dueDate, isEditing: false })
+            if (dateError) {
+                setError(dateError)
+                setIsCreating(false)
+                return
+            }
+        }
         try {
             if (canAssign) {
                 const task = await createTask({
@@ -1355,8 +1364,12 @@ export default function TasksPage() {
                                         id="new-task-due-date-input"
                                         type="date"
                                         value={dueDate}
-                                        min={new Date().toISOString().split('T')[0]}
-                                        onChange={(e) => setDueDate(e.target.value)}
+                                        min={getTodayDateString()}
+                                        onChange={(e) => {
+                                            const nextDue = e.target.value
+                                            setDueDate(nextDue)
+                                            setError(validateDateRange({ dueDate: nextDue, isEditing: false }))
+                                        }}
                                         style={{ flex: 1 }}
                                     />
                                     <button

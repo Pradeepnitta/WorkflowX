@@ -15,6 +15,12 @@ import { getOverview } from '../services/analyticsService.js'
 import { authenticatedRequest, getAccessToken } from '../services/authService.js'
 import { connectSocket } from '../services/socketService.js'
 import { getUserInitials } from '../constants/avatarOptions.js'
+import {
+    getDueDateMin,
+    getStartDateMin,
+    toDateInputValue,
+    validateDateRange,
+} from '../utils/dateUtils.js'
 import '../App.css'
 
 const ROLES = ['ADMIN', 'MANAGER', 'MEMBER', 'VIEWER']
@@ -415,6 +421,17 @@ export default function AdminPage() {
     async function handleSaveEditProject(event) {
         event.preventDefault()
         if (!editingProject) return
+        const dateError = validateDateRange({
+            startDate: editingProject.startDate || '',
+            dueDate: editingProject.dueDate || '',
+            isEditing: true,
+            initialStartDate: editingProject._initialStartDate || '',
+            initialDueDate: editingProject._initialDueDate || '',
+        })
+        if (dateError) {
+            setError(dateError)
+            return
+        }
         setIsActionBusy(true)
         setError('')
         setSuccessMessage('')
@@ -1177,10 +1194,14 @@ export default function AdminPage() {
                                                 className="secondary-button"
                                                 onClick={() => {
                                                     setProjectManagerToAdd('')
+                                                    const initialStart = toDateInputValue(p.startDate)
+                                                    const initialDue = toDateInputValue(p.dueDate)
                                                     setEditingProject({
                                                         ...p,
-                                                        startDate: p.startDate ? new Date(p.startDate).toISOString().slice(0, 10) : '',
-                                                        dueDate: p.dueDate ? new Date(p.dueDate).toISOString().slice(0, 10) : '',
+                                                        startDate: initialStart,
+                                                        dueDate: initialDue,
+                                                        _initialStartDate: initialStart,
+                                                        _initialDueDate: initialDue,
                                                         teamId: p.teamId || '',
                                                     })
                                                 }}
@@ -1442,11 +1463,52 @@ export default function AdminPage() {
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                             <label>
                                 Start Date
-                                <input type="date" value={editingProject.startDate || ''} onChange={(e) => setEditingProject((p) => ({ ...p, startDate: e.target.value }))} />
+                                <input
+                                    type="date"
+                                    min={getStartDateMin({
+                                        isEditing: true,
+                                        initialStartDate: editingProject._initialStartDate || '',
+                                    })}
+                                    value={editingProject.startDate || ''}
+                                    onChange={(e) => {
+                                        const nextStart = e.target.value
+                                        const shouldClearDue = Boolean(editingProject.dueDate && nextStart && editingProject.dueDate < nextStart)
+                                        const nextDue = shouldClearDue ? '' : (editingProject.dueDate || '')
+                                        setEditingProject((p) => ({ ...p, startDate: nextStart, dueDate: nextDue }))
+                                        const dateError = validateDateRange({
+                                            startDate: nextStart,
+                                            dueDate: nextDue,
+                                            isEditing: true,
+                                            initialStartDate: editingProject._initialStartDate || '',
+                                            initialDueDate: editingProject._initialDueDate || '',
+                                        })
+                                        setError(dateError || (shouldClearDue ? 'Due date was cleared because it was earlier than the new start date.' : ''))
+                                    }}
+                                />
                             </label>
                             <label>
                                 Deadline
-                                <input type="date" value={editingProject.dueDate || ''} onChange={(e) => setEditingProject((p) => ({ ...p, dueDate: e.target.value }))} />
+                                <input
+                                    type="date"
+                                    min={getDueDateMin(editingProject.startDate || '', {
+                                        isEditing: true,
+                                        initialDueDate: editingProject._initialDueDate || '',
+                                    })}
+                                    value={editingProject.dueDate || ''}
+                                    onChange={(e) => {
+                                        const nextDue = e.target.value
+                                        setEditingProject((p) => ({ ...p, dueDate: nextDue }))
+                                        setError(
+                                            validateDateRange({
+                                                startDate: editingProject.startDate || '',
+                                                dueDate: nextDue,
+                                                isEditing: true,
+                                                initialStartDate: editingProject._initialStartDate || '',
+                                                initialDueDate: editingProject._initialDueDate || '',
+                                            })
+                                        )
+                                    }}
+                                />
                             </label>
                         </div>
                         <label>
