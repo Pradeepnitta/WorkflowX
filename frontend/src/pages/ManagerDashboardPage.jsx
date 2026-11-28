@@ -5,6 +5,7 @@ import { getOverview } from '../services/analyticsService.js'
 import { getCurrentUser } from '../services/authService.js'
 import { getNotifications } from '../services/notificationService.js'
 import {
+    createProject,
     createProjectTask,
     deleteProjectTask,
     getProjectTaskAttachments,
@@ -140,10 +141,13 @@ async function fetchDashboardData(organizationId) {
 
     const projects = Array.isArray(projectsResult.value) ? projectsResult.value : []
     const manageableProjects = projects.filter((project) => project.canManage)
-    const taskGroups = await Promise.all(manageableProjects.map(async (project) => ({
+    const taskGroupResults = await Promise.allSettled(manageableProjects.map(async (project) => ({
         project,
         tasks: await getProjectTasks(project.id),
     })))
+    const taskGroups = taskGroupResults
+        .filter((result) => result.status === 'fulfilled')
+        .map((result) => result.value)
     const loadErrors = [
         [overviewResult, 'Unable to load workspace analytics.'],
         [teamsResult, 'Unable to load workspace teams.'],
@@ -194,6 +198,10 @@ export default function ManagerDashboardPage({ view = 'overview' }) {
     const [successMessage, setSuccessMessage] = useState('')
     const savingRef = useRef(false)
     const [showTaskForm, setShowTaskForm] = useState(false)
+    const [showQuickProjectModal, setShowQuickProjectModal] = useState(false)
+    const [quickProjectName, setQuickProjectName] = useState('')
+    const [quickProjectDesc, setQuickProjectDesc] = useState('')
+    const [creatingProject, setCreatingProject] = useState(false)
     const [editingTask, setEditingTask] = useState(null)
     const [taskForm, setTaskForm] = useState(EMPTY_FORM)
     const [reviewTask, setReviewTask] = useState(null)
@@ -222,10 +230,16 @@ export default function ManagerDashboardPage({ view = 'overview' }) {
         Promise.all([getOrganizations(), getCurrentUser()])
             .then(([loadedOrganizations, currentUser]) => {
                 if (!current) return
+                const rolePriority = { ADMIN: 0, MANAGER: 1, MEMBER: 2, VIEWER: 3 }
                 const list = Array.isArray(loadedOrganizations)
-                    ? loadedOrganizations.filter((organization) =>
-                        ['MANAGER', 'ADMIN'].includes(String(organization.role || '').toUpperCase())
-                    )
+                    ? loadedOrganizations
+                        .filter((organization) =>
+                            ['MANAGER', 'ADMIN'].includes(String(organization.role || '').toUpperCase())
+                        )
+                        .sort((left, right) =>
+                            (rolePriority[String(left.role || '').toUpperCase()] ?? 4)
+                            - (rolePriority[String(right.role || '').toUpperCase()] ?? 4)
+                        )
                     : []
                 setOrganizations(list)
                 setUser(currentUser)
@@ -286,12 +300,51 @@ export default function ManagerDashboardPage({ view = 'overview' }) {
     )
 
     function openCreateTask() {
+        setError('')
+        setSuccessMessage('')
+        const defaultProject = projects.find((project) => project.canManage)
+        if (!defaultProject) {
+            setQuickProjectName('')
+            setQuickProjectDesc('')
+            setShowQuickProjectModal(true)
+            return
+        }
         setEditingTask(null)
         setTaskForm({
             ...EMPTY_FORM,
-            projectId: projects.find((project) => project.canManage)?.id || '',
+            projectId: defaultProject.id,
+            teamId: defaultProject.teamId || '',
         })
         setShowTaskForm(true)
+    }
+
+    async function handleQuickCreateProject(event) {
+        event.preventDefault()
+        if (!quickProjectName.trim() || creatingProject) return
+        setCreatingProject(true)
+        setError('')
+        try {
+            const created = await createProject({
+                name: quickProjectName.trim(),
+                description: quickProjectDesc.trim() || null,
+                organizationId,
+                status: 'ACTIVE',
+                priority: 'MEDIUM',
+            })
+            await loadDashboard(organizationId)
+            setShowQuickProjectModal(false)
+            setEditingTask(null)
+            setTaskForm({
+                ...EMPTY_FORM,
+                projectId: created.id,
+                teamId: created.teamId || '',
+            })
+            setShowTaskForm(true)
+        } catch (requestError) {
+            setError(requestError.message || 'Unable to create project.')
+        } finally {
+            setCreatingProject(false)
+        }
     }
 
     function openEditTask(task) {
@@ -418,7 +471,7 @@ export default function ManagerDashboardPage({ view = 'overview' }) {
                     <h2>{tasksOnly ? 'All project tasks' : 'Project tasks'}</h2>
                     <p>Create, reassign, edit, and monitor tasks in projects you manage.</p>
                 </div>
-                <button className="primary-button" type="button" onClick={openCreateTask} disabled={!projects.some((project) => project.canManage)}>
+                <button className="primary-button" type="button" onClick={openCreateTask}>
                     Add task
                 </button>
             </div>
@@ -503,7 +556,7 @@ export default function ManagerDashboardPage({ view = 'overview' }) {
                     {reviewsOnly ? (
                         <button className="secondary-button" type="button" onClick={() => navigate('/manager')}>Back to dashboard</button>
                     ) : (
-                        <button className="primary-button" type="button" onClick={openCreateTask} disabled={!projects.some((project) => project.canManage)}>
+                        <button className="primary-button" type="button" onClick={openCreateTask}>
                             New task
                         </button>
                     )}
@@ -770,6 +823,50 @@ export default function ManagerDashboardPage({ view = 'overview' }) {
                         </div>
                     )}
                 </section>
+            )}
+
+            {showQuickProjectModal && (
+                <div className="manager-modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && setShowQuickProjectModal(false)}>
+                    <form className="manager-modal" onSubmit={handleQuickCreateProject}>
+                        <div className="manager-modal-heading">
+                            <div>
+                                <p className="eyebrow">Project required</p>
+                                <h2>Create a project to add tasks</h2>
+                            </div>
+                            <button type="button" className="icon-button" onClick={() => setShowQuickProjectModal(false)} aria-label="Close">×</button>
+                        </div>
+                        <p className="manager-empty-copy" style={{ marginBottom: '12px' }}>
+                            Tasks belong to a managed project. Create your first project below to immediately open the task creation form.
+                        </p>
+                        <label>
+                            Project Name
+                            <input
+                                required
+                                minLength={2}
+                                placeholder="e.g. Q4 Platform Delivery"
+                                value={quickProjectName}
+                                onChange={(event) => setQuickProjectName(event.target.value)}
+                            />
+                        </label>
+                        <label>
+                            Description
+                            <textarea
+                                rows={2}
+                                placeholder="Project goals and scope..."
+                                value={quickProjectDesc}
+                                onChange={(event) => setQuickProjectDesc(event.target.value)}
+                            />
+                        </label>
+                        <div className="manager-modal-actions">
+                            <button type="button" className="secondary-button" onClick={() => { setShowQuickProjectModal(false); navigate('/projects') }}>
+                                Go to My Projects
+                            </button>
+                            <button className="primary-button" type="submit" disabled={creatingProject}>
+                                {creatingProject ? 'Creating…' : 'Create Project & Continue'}
+                            </button>
+                        </div>
+                    </form>
+                </div>
             )}
 
             {showTaskForm && (

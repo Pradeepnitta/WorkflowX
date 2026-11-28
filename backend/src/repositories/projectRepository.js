@@ -67,7 +67,15 @@ async function getManageableProject(client, projectId, userId) {
         `SELECT 1 FROM "ProjectMember" WHERE "projectId" = $1 AND "userId" = $2`,
         [projectId, userId]
     )
-    if (project.createdById !== userId && projectMemberRes.rows.length === 0) {
+    const teamMemberRes = project.teamId
+        ? await client.query(
+            `SELECT 1 FROM "Team" t
+             LEFT JOIN "TeamMember" tm ON tm."teamId" = t.id AND tm."userId" = $2
+             WHERE t.id = $1 AND (t."createdById" = $2 OR tm."userId" IS NOT NULL)`,
+            [project.teamId, userId]
+        )
+        : { rows: [] }
+    if (project.createdById !== userId && projectMemberRes.rows.length === 0 && teamMemberRes.rows.length === 0) {
         throw serviceError('Project management permission required', 403)
     }
     return { project, membership }
@@ -150,6 +158,11 @@ export async function findForMember({ organizationId, userId }) {
                             OR EXISTS (
                                 SELECT 1 FROM "ProjectMember" pm
                                 WHERE pm."projectId" = p.id AND pm."userId" = $3
+                            )
+                            OR EXISTS (
+                                SELECT 1 FROM "Team" t
+                                LEFT JOIN "TeamMember" tm ON tm."teamId" = t.id AND tm."userId" = $3
+                                WHERE t.id = p."teamId" AND (t."createdById" = $3 OR tm."userId" IS NOT NULL)
                             )
                         )
                     )

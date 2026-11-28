@@ -24,6 +24,11 @@ export async function overview({ organizationId, userId }) {
                     SELECT 1 FROM "ProjectMember" pm
                     WHERE pm."projectId" = p.id AND pm."userId" = $2
                 )
+                OR EXISTS (
+                    SELECT 1 FROM "Team" t_scope
+                    LEFT JOIN "TeamMember" tm_scope ON tm_scope."teamId" = t_scope.id AND tm_scope."userId" = $2
+                    WHERE t_scope.id = p."teamId" AND (t_scope."createdById" = $2 OR tm_scope."userId" IS NOT NULL)
+                )
             )`
         : ''
     const teamScope = membership.role === 'MANAGER'

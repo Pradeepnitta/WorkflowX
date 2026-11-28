@@ -42,7 +42,18 @@ async function getProjectAccess(client, projectId, userId) {
         `SELECT 1 FROM "ProjectMember" WHERE "projectId" = $1 AND "userId" = $2`,
         [projectId, userId]
     )
-    const projectMembership = projMemRes.rows[0] || null
+    let projectMembership = projMemRes.rows[0] || null
+    if (!projectMembership && project.teamId && organizationMembership.role === 'MANAGER') {
+        const teamMemRes = await client.query(
+            `SELECT 1 FROM "Team" t
+             LEFT JOIN "TeamMember" tm ON tm."teamId" = t.id AND tm."userId" = $2
+             WHERE t.id = $1 AND (t."createdById" = $2 OR tm."userId" IS NOT NULL)`,
+            [project.teamId, userId]
+        )
+        if (teamMemRes.rows.length > 0) {
+            projectMembership = { teamAssigned: true }
+        }
+    }
 
     if (
         project.visibility === 'MEMBERS_ONLY'
