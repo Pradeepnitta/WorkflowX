@@ -79,10 +79,13 @@ export function createAuthService(userRepository, refreshTokenRepository, otpSer
             }
 
             if (role === 'ADMIN') {
-                const expectedKey = process.env.SUPER_ADMIN_BOOTSTRAP_SECRET
+                const expectedKey = String(
+                    process.env.SUPER_ADMIN_BOOTSTRAP_SECRET
                     || process.env.SUPER_ADMIN_SECRET_KEY
                     || process.env.ADMIN_SECRET_KEY
                     || process.env.ADMIN_KEY
+                    || ''
+                ).trim()
                 if (!expectedKey) throw serviceError('Admin bootstrap is not configured', 503)
                 const expectedEmail = process.env.SUPER_ADMIN_EMAIL
                     ? process.env.SUPER_ADMIN_EMAIL.trim().toLowerCase()
@@ -148,10 +151,13 @@ export function createAuthService(userRepository, refreshTokenRepository, otpSer
             const requiresAdminKey = isAdminLogin || isSystemAdmin
 
             if (requiresAdminKey) {
-                const expectedKey = process.env.SUPER_ADMIN_BOOTSTRAP_SECRET
+                const expectedKey = String(
+                    process.env.SUPER_ADMIN_BOOTSTRAP_SECRET
                     || process.env.SUPER_ADMIN_SECRET_KEY
                     || process.env.ADMIN_SECRET_KEY
                     || process.env.ADMIN_KEY
+                    || ''
+                ).trim()
                 if (!expectedKey) throw serviceError('Admin sign-in is not configured', 503)
                 if (!adminKey) {
                     throw serviceError('Admin Secret Key is required for Administrator sign-in.', 403)
