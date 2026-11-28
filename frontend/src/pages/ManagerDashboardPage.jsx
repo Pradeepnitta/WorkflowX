@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { getOrganizations, getOrganizationMembers } from '../services/organizationService.js'
 import { getOverview } from '../services/analyticsService.js'
 import { getCurrentUser } from '../services/authService.js'
@@ -183,6 +183,8 @@ export default function ManagerDashboardPage({ view = 'overview' }) {
     const reviewsOnly = view === 'reviews'
     const tasksOnly = view === 'tasks'
     const navigate = useNavigate()
+    const [searchParams, setSearchParams] = useSearchParams()
+    const projectFilterQuery = searchParams.get('project') || ''
     const [organizations, setOrganizations] = useState([])
     const [organizationId, setOrganizationId] = useState('')
     const [user, setUser] = useState(null)
@@ -302,7 +304,9 @@ export default function ManagerDashboardPage({ view = 'overview' }) {
     function openCreateTask() {
         setError('')
         setSuccessMessage('')
-        const defaultProject = projects.find((project) => project.canManage)
+        const defaultProject = (projectFilterQuery
+            ? projects.find((project) => project.canManage && String(project.name || '').toLowerCase() === projectFilterQuery.toLowerCase())
+            : null) || projects.find((project) => project.canManage)
         if (!defaultProject) {
             setQuickProjectName('')
             setQuickProjectDesc('')
@@ -463,19 +467,31 @@ export default function ManagerDashboardPage({ view = 'overview' }) {
     const recentNotifications = [...notifications]
         .sort((left, right) => new Date(right.createdAt || 0) - new Date(left.createdAt || 0))
         .slice(0, 4)
-    const displayedTasks = tasksOnly ? managedTasks : managedTasks.slice(0, 30)
+    const displayedTasks = useMemo(() => {
+        const scoped = tasksOnly && projectFilterQuery
+            ? managedTasks.filter((task) => String(task.projectName || '').toLowerCase() === projectFilterQuery.toLowerCase())
+            : managedTasks
+        return tasksOnly ? scoped : scoped.slice(0, 30)
+    }, [managedTasks, projectFilterQuery, tasksOnly])
     const taskManagementSection = (
         <section className="panel manager-section manager-task-section">
             <div className="manager-section-heading">
                 <div>
-                    <h2>{tasksOnly ? 'All project tasks' : 'Project tasks'}</h2>
+                    <h2>{tasksOnly ? (projectFilterQuery ? `Tasks · ${projectFilterQuery}` : 'All project tasks') : 'Project tasks'}</h2>
                     <p>Create, reassign, edit, and monitor tasks in projects you manage.</p>
                 </div>
-                <button className="primary-button" type="button" onClick={openCreateTask}>
-                    Add task
-                </button>
+                <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                    {tasksOnly && projectFilterQuery && (
+                        <button className="secondary-button" type="button" onClick={() => setSearchParams({})}>
+                            Show all projects
+                        </button>
+                    )}
+                    <button className="primary-button" type="button" onClick={openCreateTask}>
+                        Add task
+                    </button>
+                </div>
             </div>
-            {managedTasks.length === 0 ? (
+            {displayedTasks.length === 0 ? (
                 <p className="manager-empty-copy">No project tasks found. Create a task to get started.</p>
             ) : (
                 <div className="manager-task-table-wrap">

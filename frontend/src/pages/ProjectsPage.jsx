@@ -6,6 +6,7 @@ import {
     updateProject,
     deleteProject,
     getProjectMembers,
+    getProjectTasks,
     addProjectMember,
     removeProjectMember,
 } from '../services/projectService.js'
@@ -89,12 +90,16 @@ export default function ProjectsPage() {
     }, [searchParams])
     const [statusFilter, setStatusFilter] = useState('ALL')
     const [priorityFilter, setPriorityFilter] = useState('ALL')
+    const [teamFilter, setTeamFilter] = useState('ALL')
+    const [sortBy, setSortBy] = useState('NEWEST')
     const [viewMode, setViewMode] = useState('grid') // 'grid' | 'table'
 
     // Modals state
     const [showCreateModal, setShowCreateModal] = useState(false)
     const [editingProject, setEditingProject] = useState(null)
     const [detailProject, setDetailProject] = useState(null)
+    const [detailTasks, setDetailTasks] = useState([])
+    const [detailTasksLoading, setDetailTasksLoading] = useState(false)
     const [projectToDelete, setProjectToDelete] = useState(null)
 
     // Form inputs for Create
@@ -120,7 +125,12 @@ export default function ProjectsPage() {
     useEffect(() => {
         getOrganizations()
             .then((loadedOrganizations) => {
-                const orgs = Array.isArray(loadedOrganizations) ? loadedOrganizations : []
+                const rolePriority = { ADMIN: 0, MANAGER: 1, MEMBER: 2, VIEWER: 3 }
+                const orgs = (Array.isArray(loadedOrganizations) ? [...loadedOrganizations] : [])
+                    .sort((left, right) =>
+                        (rolePriority[String(left.role || '').toUpperCase()] ?? 4)
+                        - (rolePriority[String(right.role || '').toUpperCase()] ?? 4)
+                    )
                 setOrganizations(orgs)
                 if (orgs.length > 0) {
                     setIsLoading(true)
@@ -163,6 +173,7 @@ export default function ProjectsPage() {
                         priority: p.priority || 'MEDIUM',
                         startDate: p.startDate ? new Date(p.startDate).toISOString().slice(0, 10) : '',
                         dueDate: p.dueDate ? new Date(p.dueDate).toISOString().slice(0, 10) : '',
+                        createdAt: p.createdAt || null,
                         lead: p.lead || (p.createdBy?.name || 'Unassigned'),
                         teamId: p.teamId || '',
                         teams: p.teamId ? [teamList.find((team) => team.id === p.teamId)?.name].filter(Boolean) : [],
@@ -266,9 +277,9 @@ export default function ProjectsPage() {
         return projects
     }, [projects])
 
-    // Filter projects based on search query, status tab, and priority dropdown
+    // Filter & sort projects based on search query, status tab, priority, team, and sort
     const filteredProjects = useMemo(() => {
-        return enrichedProjects.filter((p) => {
+        const filtered = enrichedProjects.filter((p) => {
             const query = searchQuery.trim().toLowerCase()
             const matchesQuery =
                 !query ||
@@ -281,12 +292,34 @@ export default function ProjectsPage() {
             const matchesStatus =
                 statusFilter === 'ALL' || p.status.toUpperCase() === statusFilter.toUpperCase()
 
+            const pri = String(p.priority || '').toUpperCase()
             const matchesPriority =
-                priorityFilter === 'ALL' || p.priority.toUpperCase() === priorityFilter.toUpperCase()
+                priorityFilter === 'ALL' ||
+                (priorityFilter === 'HIGH_OR_URGENT' ? (pri === 'URGENT' || pri === 'HIGH') : pri === priorityFilter.toUpperCase())
 
-            return matchesQuery && matchesStatus && matchesPriority
+            const matchesTeam =
+                teamFilter === 'ALL' || p.teamId === teamFilter
+
+            return matchesQuery && matchesStatus && matchesPriority && matchesTeam
         })
-    }, [enrichedProjects, searchQuery, statusFilter, priorityFilter])
+        return [...filtered].sort((a, b) => {
+            if (sortBy === 'DEADLINE') {
+                if (!a.dueDate && !b.dueDate) return 0
+                if (!a.dueDate) return 1
+                if (!b.dueDate) return -1
+                return new Date(a.dueDate) - new Date(b.dueDate)
+            }
+            if (sortBy === 'PROGRESS') {
+                const pa = a.tasksSummary?.total > 0 ? a.tasksSummary.completed / a.tasksSummary.total : 0
+                const pb = b.tasksSummary?.total > 0 ? b.tasksSummary.completed / b.tasksSummary.total : 0
+                return pb - pa
+            }
+            if (sortBy === 'NAME') {
+                return String(a.name || '').localeCompare(String(b.name || ''))
+            }
+            return new Date(b.createdAt || 0) - new Date(a.createdAt || 0)
+        })
+    }, [enrichedProjects, searchQuery, statusFilter, priorityFilter, teamFilter, sortBy])
 
     // Metric KPI Computations
     const metrics = useMemo(() => {
@@ -320,12 +353,17 @@ export default function ProjectsPage() {
         }
     }, [enrichedProjects])
 
-    // Handler: Open Project Details & fetch latest assigned members
+    // Handler: Open Project Details & fetch latest assigned members + tasks
     async function openProjectDetails(project) {
         setDetailProject(project)
+        setDetailTasks([])
         if (!project.id || String(project.id).startsWith('proj-')) return
+        setDetailTasksLoading(true)
         try {
-            const members = await getProjectMembers(project.id)
+            const [members, projectTasks] = await Promise.all([
+                getProjectMembers(project.id),
+                getProjectTasks(project.id).catch(() => []),
+            ])
             if (Array.isArray(members)) {
                 const normalized = members.map((m) => ({
                     id: m.id || m.userId,
@@ -336,8 +374,11 @@ export default function ProjectsPage() {
                 setDetailProject((prev) => (prev && prev.id === project.id ? { ...prev, members: normalized } : prev))
                 setProjects((prev) => prev.map((p) => (p.id === project.id ? { ...p, members: normalized } : p)))
             }
+            setDetailTasks(Array.isArray(projectTasks) ? projectTasks : [])
         } catch (requestError) {
             setError(requestError.message)
+        } finally {
+            setDetailTasksLoading(false)
         }
     }
 
@@ -541,8 +582,7 @@ export default function ProjectsPage() {
     }
 
     const activeOrg = organizations.find((o) => o.id === organizationId)
-    const storedRole = (localStorage.getItem('workflowx_registered_role') || '').toUpperCase()
-    const userRole = (activeOrg?.role || storedRole || 'MEMBER').toUpperCase()
+    const userRole = (activeOrg?.role || 'MEMBER').toUpperCase()
     const canManageProjects = userRole === 'ADMIN' || userRole === 'MANAGER'
 
     return (
@@ -679,8 +719,8 @@ export default function ProjectsPage() {
                 <div
                     className="stat-card"
                     style={{ background: '#fff', borderRadius: '10px', padding: '16px 20px', border: '1px solid #ebe9e5', cursor: 'pointer', transition: 'transform 0.15s ease' }}
-                    onClick={() => setPriorityFilter('URGENT')}
-                    title="Click to filter by Urgent priority"
+                    onClick={() => setPriorityFilter('HIGH_OR_URGENT')}
+                    title="Click to filter by Urgent or High priority"
                 >
                     <span className="stat-icon coral" style={{ background: '#fef2f2', color: '#dc2626' }}>🔥</span>
                     <div>
@@ -802,10 +842,51 @@ export default function ProjectsPage() {
                         }}
                     >
                         <option value="ALL">All Priorities</option>
+                        <option value="HIGH_OR_URGENT">Urgent &amp; High</option>
                         <option value="URGENT">Urgent Priority</option>
                         <option value="HIGH">High Priority</option>
                         <option value="MEDIUM">Medium Priority</option>
                         <option value="LOW">Low Priority</option>
+                    </select>
+
+                    {/* Team Selector */}
+                    <select
+                        id="project-team-filter"
+                        aria-label="Filter by team"
+                        value={teamFilter}
+                        onChange={(e) => setTeamFilter(e.target.value)}
+                        style={{
+                            padding: '7px 10px',
+                            fontSize: '12px',
+                            borderRadius: '6px',
+                            border: '1px solid #d1d5db',
+                            background: '#fff',
+                        }}
+                    >
+                        <option value="ALL">All Teams</option>
+                        {teams.map((t) => (
+                            <option key={t.id} value={t.id}>{t.name}</option>
+                        ))}
+                    </select>
+
+                    {/* Sort Selector */}
+                    <select
+                        id="project-sort-select"
+                        aria-label="Sort projects"
+                        value={sortBy}
+                        onChange={(e) => setSortBy(e.target.value)}
+                        style={{
+                            padding: '7px 10px',
+                            fontSize: '12px',
+                            borderRadius: '6px',
+                            border: '1px solid #d1d5db',
+                            background: '#fff',
+                        }}
+                    >
+                        <option value="NEWEST">Sort: Newest</option>
+                        <option value="DEADLINE">Sort: Deadline</option>
+                        <option value="PROGRESS">Sort: Progress</option>
+                        <option value="NAME">Sort: Name</option>
                     </select>
 
                     {/* View Mode Toggle */}
@@ -881,6 +962,7 @@ export default function ProjectsPage() {
                             setSearchQuery('')
                             setStatusFilter('ALL')
                             setPriorityFilter('ALL')
+                            setTeamFilter('ALL')
                         }}
                     >
                         Reset Filters
@@ -989,7 +1071,7 @@ export default function ProjectsPage() {
 
                                     {/* Associated Teams Badges */}
                                     <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '16px' }}>
-                                        {(project.teams || ['Frontend Team']).map((team, tIdx) => (
+                                        {(project.teams || []).map((team, tIdx) => (
                                             <span
                                                 key={tIdx}
                                                 style={{
@@ -1285,6 +1367,13 @@ export default function ProjectsPage() {
                                                                 style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '4px', padding: '4px 8px', fontSize: '11px', cursor: 'pointer' }}
                                                             >
                                                                 Edit
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleToggleArchive(project)}
+                                                                style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '4px', padding: '4px 8px', fontSize: '11px', color: '#64748b', cursor: 'pointer' }}
+                                                            >
+                                                                {project.status === 'ARCHIVED' ? 'Restore' : 'Archive'}
                                                             </button>
                                                             <button
                                                                 type="button"
@@ -1745,28 +1834,73 @@ export default function ProjectsPage() {
                             </div>
                         </div>
 
-                        {/* Lead and Due Date info */}
-                        <div style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 14px', background: '#fff', border: '1px solid #e5e7eb', borderRadius: '8px', marginBottom: '20px', fontSize: '12px', color: '#374151' }}>
+                        {/* Lead, Start Date and Due Date info */}
+                        <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', padding: '10px 14px', background: '#fff', border: '1px solid #e5e7eb', borderRadius: '8px', marginBottom: '20px', fontSize: '12px', color: '#374151' }}>
                             <div>
                                 <span style={{ color: '#6b7280' }}>Project Lead: </span>
                                 <strong>{detailProject.lead || 'Unassigned'}</strong>
                             </div>
                             <div>
+                                <span style={{ color: '#6b7280' }}>Start Date: </span>
+                                <strong>{detailProject.startDate || 'Not set'}</strong>
+                            </div>
+                            <div>
                                 <span style={{ color: '#6b7280' }}>Target Deadline: </span>
                                 <strong>{detailProject.dueDate || 'Flexible'}</strong>
                             </div>
+                            {(detailProject.tasksSummary?.overdue || 0) > 0 && (
+                                <div>
+                                    <span style={{ color: '#dc2626', fontWeight: 600 }}>Overdue: {detailProject.tasksSummary.overdue}</span>
+                                </div>
+                            )}
                         </div>
 
                         {/* Assigned Teams */}
                         <div style={{ marginBottom: '20px' }}>
                             <h4 style={{ margin: '0 0 8px', fontSize: '13px', color: '#374151' }}>Associated Teams</h4>
                             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                                {(detailProject.teams || ['Frontend Team']).map((t, idx) => (
+                                {(detailProject.teams || []).length === 0 ? (
+                                    <span style={{ fontSize: '12px', color: '#6b7280' }}>No team assigned</span>
+                                ) : (detailProject.teams || []).map((t, idx) => (
                                     <span key={idx} style={{ background: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe', padding: '3px 10px', borderRadius: '6px', fontSize: '12px', fontWeight: 500 }}>
                                         👥 {t}
                                     </span>
                                 ))}
                             </div>
+                        </div>
+
+                        {/* Project Tasks Preview */}
+                        <div style={{ marginBottom: '20px' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                                <h4 style={{ margin: 0, fontSize: '13px', color: '#374151' }}>Project Tasks ({detailTasks.length})</h4>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        const name = detailProject.name
+                                        setDetailProject(null)
+                                        navigateToTasks(name)
+                                    }}
+                                    style={{ background: 'none', border: 'none', color: '#2563eb', fontSize: '12px', cursor: 'pointer', fontWeight: 600 }}
+                                >
+                                    Manage Tasks ➔
+                                </button>
+                            </div>
+                            {detailTasksLoading ? (
+                                <p style={{ fontSize: '12px', color: '#6b7280' }}>Loading project tasks...</p>
+                            ) : detailTasks.length === 0 ? (
+                                <div style={{ padding: '12px', background: '#f9fafb', borderRadius: '6px', fontSize: '12px', color: '#6b7280', border: '1px dashed #e5e7eb' }}>
+                                    No tasks in this project yet.
+                                </div>
+                            ) : (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '150px', overflowY: 'auto' }}>
+                                    {detailTasks.slice(0, 8).map((task) => (
+                                        <div key={task.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '7px 10px', background: '#f8fafc', borderRadius: '6px', border: '1px solid #e2e8f0', fontSize: '12px' }}>
+                                            <strong style={{ color: '#0f172a' }}>{task.title}</strong>
+                                            <span style={{ color: '#64748b', fontSize: '11px' }}>{task.status} · {task.priority}</span>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
                         </div>
 
                         {/* Members Management Section */}

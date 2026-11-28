@@ -46,12 +46,15 @@ function presentProject(project) {
         startDate: project.startDate || null,
         dueDate: project.dueDate || null,
         teamId: project.teamId || null,
+        lead: project.lead || null,
+        createdAt: project.createdAt || null,
         tasksSummary: {
             total: Number(project.taskTotal) || 0,
             completed: Number(project.taskCompleted) || 0,
             inProgress: Number(project.taskInProgress) || 0,
             review: Number(project.taskReview) || 0,
             todo: Number(project.taskTodo) || 0,
+            overdue: Number(project.taskOverdue) || 0,
         },
     }
 }

@@ -132,7 +132,7 @@ export async function createForMember({
              VALUES ($1, $2, 'PROJECT_CREATED', 'PROJECT', $3, 'SUCCESS', $4::jsonb, $5)`,
             [randomUUID(), userId, project.id, JSON.stringify({ organizationId, name, status }), now]
         )
-        return project
+        return { ...project, isMember: true }
     })
 }
 
@@ -144,11 +144,13 @@ export async function findForMember({ organizationId, userId }) {
 
     const res = await query(
         `SELECT p.*,
+                creator.name AS lead,
                 (SELECT COUNT(*)::int FROM "Task" task WHERE task."projectId" = p.id) AS "taskTotal",
                 (SELECT COUNT(*)::int FROM "Task" task WHERE task."projectId" = p.id AND task.status = 'COMPLETED') AS "taskCompleted",
                 (SELECT COUNT(*)::int FROM "Task" task WHERE task."projectId" = p.id AND task.status = 'IN_PROGRESS') AS "taskInProgress",
                 (SELECT COUNT(*)::int FROM "Task" task WHERE task."projectId" = p.id AND task.status = 'IN_REVIEW') AS "taskReview",
                 (SELECT COUNT(*)::int FROM "Task" task WHERE task."projectId" = p.id AND task.status = 'TODO') AS "taskTodo",
+                (SELECT COUNT(*)::int FROM "Task" task WHERE task."projectId" = p.id AND task."dueDate" < CURRENT_TIMESTAMP AND task.status <> 'COMPLETED') AS "taskOverdue",
                 (
                     $2 = 'ADMIN'
                     OR (
@@ -172,6 +174,7 @@ export async function findForMember({ organizationId, userId }) {
                     WHERE pm."projectId" = p.id AND pm."userId" = $3
                 ) AS "isMember"
          FROM "Project" p
+         LEFT JOIN "User" creator ON creator.id = p."createdById"
          WHERE p."organizationId" = $1
            AND (
                 p.visibility <> 'MEMBERS_ONLY'
@@ -246,6 +249,6 @@ export async function deleteForManager({ projectId, userId }) {
              VALUES ($1, $2, 'PROJECT_DELETED', 'PROJECT', $3, 'SUCCESS', $4::jsonb, $5)`,
             [randomUUID(), userId, projectId, JSON.stringify({ organizationId: project.organizationId, name: project.name }), new Date()]
         )
-        return project
+        return { ...project, isMember: true }
     })
 }
