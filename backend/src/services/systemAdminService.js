@@ -1,5 +1,8 @@
+import { randomBytes } from 'node:crypto'
 import { hashPassword } from '../utils/password.js'
-import { markUserAccountStatus } from '../middleware/authenticate.js'
+import { markOrganizationStatus, markUserAccountStatus } from '../middleware/authenticate.js'
+
+const allowedOrgStatuses = new Set(['ACTIVE', 'SUSPENDED', 'PENDING'])
 
 const allowedAccountStatuses = new Set(['ACTIVE', 'INACTIVE', 'SUSPENDED'])
 const allowedSystemRoles = new Set(['USER', 'ADMIN'])
@@ -147,6 +150,137 @@ export function createSystemAdminService(systemAdminRepository) {
                 limit: pageSize(input.limit, 50),
                 offset: pageOffset(input.offset),
             })
+        },
+
+        async organizations(actorUserId, input = {}) {
+            await requireAdmin(actorUserId)
+            const search = typeof input.search === 'string' ? input.search.trim().slice(0, 120) : ''
+            const status = typeof input.status === 'string' ? input.status.trim().toUpperCase() : ''
+            const sort = typeof input.sort === 'string' ? input.sort.trim().toUpperCase() : 'NEWEST'
+            if (status && !allowedOrgStatuses.has(status)) throw serviceError('Invalid organization status filter', 400)
+            return systemAdminRepository.listOrganizations({
+                search,
+                status,
+                sort,
+                limit: pageSize(input.limit, 50),
+                offset: pageOffset(input.offset),
+            })
+        },
+
+        async createOrganization(actorUserId, input = {}) {
+            await requireAdmin(actorUserId)
+            const name = typeof input.name === 'string' ? input.name.trim() : ''
+            const slug = typeof input.slug === 'string'
+                ? input.slug.trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '')
+                : ''
+            const email = typeof input.email === 'string' ? input.email.trim().toLowerCase() : ''
+            const description = typeof input.description === 'string' ? input.description.trim() || null : null
+            const status = typeof input.status === 'string' ? input.status.trim().toUpperCase() : 'ACTIVE'
+            const initialAdminName = typeof input.initialAdminName === 'string' ? input.initialAdminName.trim() : ''
+            const initialAdminEmail = typeof input.initialAdminEmail === 'string' ? input.initialAdminEmail.trim().toLowerCase() : ''
+
+            if (name.length < 2) throw serviceError('Organization name must be at least 2 characters', 400)
+            if (!slug || slug.length < 2) throw serviceError('Unique organization identifier (slug) must be at least 2 characters', 400)
+            if (email && !emailPattern.test(email)) throw serviceError('Organization email must be valid', 400)
+            if (!allowedOrgStatuses.has(status)) throw serviceError('Invalid organization status', 400)
+            if (initialAdminEmail && !emailPattern.test(initialAdminEmail)) {
+                throw serviceError('Initial Organization Admin email must be valid', 400)
+            }
+
+            const generatedSecret = initialAdminEmail ? randomBytes(24).toString('hex') : ''
+            const initialAdminPasswordHash = generatedSecret ? await hashPassword(generatedSecret) : null
+
+            const result = await systemAdminRepository.createOrganization({
+                actorUserId,
+                name,
+                slug,
+                email: email || null,
+                description,
+                status,
+                initialAdminName,
+                initialAdminEmail: initialAdminEmail || null,
+                initialAdminPasswordHash,
+            })
+            if (result?.organization?.id) {
+                markOrganizationStatus(result.organization.id, result.organization.status)
+            }
+            return result
+        },
+
+        async organizationDetails(actorUserId, organizationId) {
+            await requireAdmin(actorUserId)
+            if (!uuidPattern.test(organizationId || '')) throw serviceError('Organization ID must be valid', 400)
+            return systemAdminRepository.getOrganizationDetails({ actorUserId, organizationId })
+        },
+
+        async updateOrganization(actorUserId, organizationId, input = {}) {
+            await requireAdmin(actorUserId)
+            if (!uuidPattern.test(organizationId || '')) throw serviceError('Organization ID must be valid', 400)
+            const changes = {}
+            if (input.name !== undefined) {
+                changes.name = typeof input.name === 'string' ? input.name.trim() : ''
+                if (changes.name.length < 2) throw serviceError('Organization name must be at least 2 characters', 400)
+            }
+            if (input.slug !== undefined) {
+                changes.slug = typeof input.slug === 'string'
+                    ? input.slug.trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '')
+                    : ''
+                if (changes.slug.length < 2) throw serviceError('Organization identifier must be at least 2 characters', 400)
+            }
+            if (input.email !== undefined) {
+                const email = typeof input.email === 'string' ? input.email.trim().toLowerCase() : ''
+                if (email && !emailPattern.test(email)) throw serviceError('Organization email must be valid', 400)
+                changes.email = email || null
+            }
+            if (input.description !== undefined) {
+                changes.description = typeof input.description === 'string' ? input.description.trim() || null : null
+            }
+            if (input.logoUrl !== undefined) {
+                changes.logoUrl = typeof input.logoUrl === 'string' ? input.logoUrl.trim() || null : null
+            }
+            if (input.status !== undefined) {
+                changes.status = typeof input.status === 'string' ? input.status.trim().toUpperCase() : ''
+                if (!allowedOrgStatuses.has(changes.status)) throw serviceError('Invalid organization status', 400)
+            }
+            if (Object.keys(changes).length === 0) throw serviceError('At least one organization field is required', 400)
+            const updated = await systemAdminRepository.updateOrganization({ actorUserId, organizationId, changes })
+            if (changes.status !== undefined) {
+                markOrganizationStatus(organizationId, changes.status)
+            }
+            return updated
+        },
+
+        async platformSettings(actorUserId) {
+            await requireAdmin(actorUserId)
+            return systemAdminRepository.getPlatformSettings(actorUserId)
+        },
+
+        async updatePlatformSettings(actorUserId, input = {}) {
+            await requireAdmin(actorUserId)
+            const changes = {}
+            if (input.platformName !== undefined) {
+                changes.platformName = typeof input.platformName === 'string' ? input.platformName.trim() : ''
+                if (changes.platformName.length < 2) throw serviceError('Platform name must be at least 2 characters', 400)
+            }
+            if (input.defaultOrgStatus !== undefined) {
+                changes.defaultOrgStatus = typeof input.defaultOrgStatus === 'string' ? input.defaultOrgStatus.trim().toUpperCase() : ''
+                if (!allowedOrgStatuses.has(changes.defaultOrgStatus)) throw serviceError('Invalid default organization status', 400)
+            }
+            if (input.allowSelfRegistration !== undefined) {
+                changes.allowSelfRegistration = Boolean(input.allowSelfRegistration)
+            }
+            if (input.sessionTimeoutMinutes !== undefined) {
+                const mins = Number(input.sessionTimeoutMinutes)
+                if (!Number.isInteger(mins) || mins < 5 || mins > 1440) {
+                    throw serviceError('Session timeout must be between 5 and 1440 minutes', 400)
+                }
+                changes.sessionTimeoutMinutes = mins
+            }
+            if (input.requireMfaForAdmins !== undefined) {
+                changes.requireMfaForAdmins = Boolean(input.requireMfaForAdmins)
+            }
+            if (Object.keys(changes).length === 0) throw serviceError('At least one setting field is required', 400)
+            return systemAdminRepository.updatePlatformSettings({ actorUserId, changes })
         },
     }
 }

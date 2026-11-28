@@ -23,7 +23,7 @@ import NotFoundPage from './pages/NotFoundPage.jsx'
 import './App.css'
 
 function DashboardHomeRoute() {
-    const { organization, organizationLoaded } = useOutletContext()
+    const { user, organization, organizationLoaded } = useOutletContext()
 
     if (!organizationLoaded) {
         return <main className="feature-page"><p className="loading-state">Loading your workspace…</p></main>
@@ -37,6 +37,9 @@ function DashboardHomeRoute() {
     }
     if (String(organization?.role || '').toUpperCase() === 'ADMIN') {
         return <AdminOverviewPage />
+    }
+    if (user?.systemRole === 'ADMIN' && user?.accountStatus === 'ACTIVE' && !organization) {
+        return <Navigate to="/system-admin" replace />
     }
 
     return <DashboardOverviewPage />

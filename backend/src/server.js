@@ -35,14 +35,17 @@ initSocketServer(server)
 initQueue()
 startWorker()
 
-import { pool } from './config/db.js'
-import { hydrateDeactivatedUsers } from './middleware/authenticate.js'
+import { ensureMultiTenantSchema, pool } from './config/db.js'
+import { hydrateDeactivatedUsers, hydrateSuspendedOrganizations } from './middleware/authenticate.js'
 
 async function checkDatabase() {
     try {
         await pool.query('SELECT 1')
+        await ensureMultiTenantSchema()
         const inactive = await pool.query(`SELECT id FROM "User" WHERE "accountStatus" <> 'ACTIVE'`)
         hydrateDeactivatedUsers(inactive.rows.map((r) => r.id))
+        const suspendedOrgs = await pool.query(`SELECT id FROM "Organization" WHERE status <> 'ACTIVE'`)
+        hydrateSuspendedOrganizations(suspendedOrgs.rows.map((r) => r.id))
         console.log('✅ PostgreSQL database connected successfully')
     } catch (err) {
         console.warn('⚠️ PostgreSQL connection notice:', err.message)

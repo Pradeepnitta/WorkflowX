@@ -1,3 +1,5 @@
+import { isOrganizationSuspended } from '../middleware/authenticate.js'
+
 function serviceError(message, statusCode) {
     const error = new Error(message)
     error.statusCode = statusCode
@@ -29,6 +31,7 @@ export function createTeamService(teamRepository) {
 
             if (name.length < 2) throw serviceError('Team name must be at least 2 characters', 400)
             if (!organizationId) throw serviceError('Organization is required', 400)
+            if (isOrganizationSuspended(organizationId)) throw serviceError('This organization is currently suspended', 403)
             if (!userId) throw serviceError('Authentication required', 401)
 
             const team = presentTeam(await teamRepository.createForMember({ name, description, organizationId, userId, memberUserIds }))
@@ -55,6 +58,7 @@ export function createTeamService(teamRepository) {
 
         async list(organizationId, userId) {
             if (!organizationId) throw serviceError('Organization is required', 400)
+            if (isOrganizationSuspended(organizationId)) throw serviceError('This organization is currently suspended', 403)
             if (!userId) throw serviceError('Authentication required', 401)
 
             const teams = await teamRepository.findForMember({ organizationId, userId })

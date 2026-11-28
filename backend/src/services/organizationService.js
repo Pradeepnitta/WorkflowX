@@ -19,6 +19,10 @@ export function createOrganizationService(organizationRepository) {
             return organizations.map((organization) => ({
                 id: organization.id,
                 name: organization.name,
+                ...(organization.slug ? { slug: organization.slug } : {}),
+                ...(organization.email ? { email: organization.email } : {}),
+                ...(organization.status ? { status: organization.status } : {}),
+                ...(organization.logoUrl ? { logoUrl: organization.logoUrl } : {}),
                 description: organization.description || null,
                 role: organization.role,
             }))

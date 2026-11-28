@@ -1,6 +1,7 @@
 import { verifyAccessToken } from '../utils/token.js'
 
 const deactivatedUserIds = new Set()
+const suspendedOrganizationIds = new Set()
 
 export function markUserAccountStatus(userId, accountStatus) {
     if (!userId) return
@@ -16,6 +17,26 @@ export function hydrateDeactivatedUsers(userIds = []) {
     for (const id of userIds) {
         if (id) deactivatedUserIds.add(id)
     }
+}
+
+export function markOrganizationStatus(organizationId, status) {
+    if (!organizationId) return
+    if (status && status !== 'ACTIVE') {
+        suspendedOrganizationIds.add(organizationId)
+    } else {
+        suspendedOrganizationIds.delete(organizationId)
+    }
+}
+
+export function hydrateSuspendedOrganizations(orgIds = []) {
+    suspendedOrganizationIds.clear()
+    for (const id of orgIds) {
+        if (id) suspendedOrganizationIds.add(id)
+    }
+}
+
+export function isOrganizationSuspended(organizationId) {
+    return Boolean(organizationId && suspendedOrganizationIds.has(organizationId))
 }
 
 function authenticationError(message, statusCode = 401) {

@@ -31,6 +31,36 @@ export function registerAdminRoutes({ router, adminController }) {
         await adminController.auditLogs(req, res, user)
     })
 
+    router.get('/api/admin/organizations', async (req, res) => {
+        const user = authenticateRequest(req)
+        await adminController.listOrganizations(req, res, user)
+    })
+
+    router.post('/api/admin/organizations', async (req, res) => {
+        const user = authenticateRequest(req)
+        await adminController.createPlatformOrganization(req, res, user)
+    })
+
+    router.get('/api/admin/organizations/:organizationId', async (req, res) => {
+        const user = authenticateRequest(req)
+        await adminController.getOrganizationDetails(req, res, user, req.params.organizationId)
+    })
+
+    router.patch('/api/admin/organizations/:organizationId', async (req, res) => {
+        const user = authenticateRequest(req)
+        await adminController.updatePlatformOrganization(req, res, user, req.params.organizationId)
+    })
+
+    router.get('/api/admin/settings', async (req, res) => {
+        const user = authenticateRequest(req)
+        await adminController.getPlatformSettings(req, res, user)
+    })
+
+    router.patch('/api/admin/settings', async (req, res) => {
+        const user = authenticateRequest(req)
+        await adminController.updatePlatformSettings(req, res, user)
+    })
+
     router.get('/api/organizations/:organizationId/members', async (req, res) => {
         const user = authenticateRequest(req)
         await adminController.listMembers(req, res, user, req.params.organizationId)

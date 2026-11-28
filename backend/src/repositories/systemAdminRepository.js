@@ -34,8 +34,13 @@ export async function assertSystemAdmin(actorUserId) {
 export async function getGlobalOverview({ registeredSince }) {
     const result = await query(
         `SELECT
+            (SELECT COUNT(*)::int FROM "Organization") AS "totalOrganizations",
+            (SELECT COUNT(*)::int FROM "Organization" WHERE COALESCE(status, 'ACTIVE') = 'ACTIVE') AS "activeOrganizations",
+            (SELECT COUNT(*)::int FROM "Organization" WHERE status = 'SUSPENDED') AS "suspendedOrganizations",
+            (SELECT COUNT(*)::int FROM "Organization" WHERE status = 'PENDING') AS "pendingOrganizations",
             (SELECT COUNT(*)::int FROM "User") AS "totalUsers",
             (SELECT COUNT(*)::int FROM "User" WHERE "systemRole" = 'ADMIN') AS "totalAdmins",
+            (SELECT COUNT(DISTINCT "userId")::int FROM "OrganizationMember" WHERE role = 'ADMIN') AS "totalOrgAdmins",
             (SELECT COUNT(DISTINCT "userId")::int FROM "OrganizationMember" WHERE role = 'MANAGER') AS "totalManagers",
             (SELECT COUNT(DISTINCT "userId")::int FROM "OrganizationMember" WHERE role = 'MEMBER') AS "totalDevelopers",
             (SELECT COUNT(*)::int FROM "User" WHERE "accountStatus" = 'ACTIVE') AS "activeUsers",
@@ -55,7 +60,17 @@ export async function getGlobalOverview({ registeredSince }) {
              WHERE "dueDate" < CURRENT_TIMESTAMP AND status <> 'COMPLETED') AS "overdueTasks"`,
         [registeredSince]
     )
-    return result.rows[0]
+    const recentOrgsRes = await query(
+        `SELECT id, name, slug, email, COALESCE(status, 'ACTIVE') AS status, "createdAt"
+         FROM "Organization"
+         ORDER BY "createdAt" DESC
+         LIMIT 5`
+    ).catch(() => ({ rows: [] }))
+
+    return {
+        ...result.rows[0],
+        recentOrganizations: recentOrgsRes.rows,
+    }
 }
 
 export async function listUsers({ search, role, accountStatus, limit, offset }) {
@@ -270,4 +285,302 @@ export async function listAuditLogs({ search, action, resourceType, from, to, li
     )
     const [countResult, logsResult] = await Promise.all([countPromise, logsPromise])
     return { logs: logsResult.rows, total: countResult.rows[0]?.count || 0 }
+}
+
+export async function listOrganizations({ search = '', status = '', sort = 'NEWEST', limit = 50, offset = 0 }) {
+    const conditions = []
+    const values = []
+    const addValue = (val) => {
+        values.push(val)
+        return `$${values.length}`
+    }
+    if (search) {
+        const p = addValue(`%${search}%`)
+        conditions.push(`(o.name ILIKE ${p} OR COALESCE(o.slug, '') ILIKE ${p} OR COALESCE(o.email, '') ILIKE ${p})`)
+    }
+    if (status) {
+        conditions.push(`COALESCE(o.status, 'ACTIVE') = ${addValue(status)}`)
+    }
+    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''
+    const orderBy = sort === 'NAME_ASC'
+        ? 'o.name ASC'
+        : sort === 'OLDEST'
+            ? 'o."createdAt" ASC'
+            : 'o."createdAt" DESC'
+
+    const countRes = await query(`SELECT COUNT(*)::int AS count FROM "Organization" o ${where}`, values)
+    const limitParam = addValue(limit)
+    const offsetParam = addValue(offset)
+    const res = await query(
+        `SELECT o.id, o.name, o.slug, o.email, COALESCE(o.status, 'ACTIVE') AS status,
+                o.description, o."logoUrl", o."createdAt", o."updatedAt",
+                (SELECT COUNT(*)::int FROM "OrganizationMember" om WHERE om."organizationId" = o.id) AS "memberCount",
+                (SELECT COUNT(*)::int FROM "OrganizationMember" om WHERE om."organizationId" = o.id AND om.role = 'ADMIN') AS "adminCount",
+                (SELECT COUNT(*)::int FROM "OrganizationMember" om WHERE om."organizationId" = o.id AND om.role = 'MANAGER') AS "managerCount",
+                (SELECT COUNT(*)::int FROM "OrganizationMember" om WHERE om."organizationId" = o.id AND om.role = 'MEMBER') AS "developerCount",
+                (SELECT COUNT(*)::int FROM "Project" p WHERE p."organizationId" = o.id) AS "projectCount",
+                (SELECT COUNT(*)::int FROM "Team" t WHERE t."organizationId" = o.id) AS "teamCount",
+                (SELECT COUNT(*)::int FROM "Task" task JOIN "Project" p ON p.id = task."projectId" WHERE p."organizationId" = o.id) AS "taskCount"
+         FROM "Organization" o
+         ${where}
+         ORDER BY ${orderBy}
+         LIMIT ${limitParam} OFFSET ${offsetParam}`,
+        values
+    )
+    return { organizations: res.rows, total: countRes.rows[0]?.count || 0 }
+}
+
+export async function createOrganization({
+    actorUserId,
+    name,
+    slug,
+    email,
+    description,
+    status = 'ACTIVE',
+    initialAdminName,
+    initialAdminEmail,
+    initialAdminPasswordHash,
+}) {
+    return withTransaction(async (client) => {
+        await assertAdminWithClient(client, actorUserId)
+
+        if (slug) {
+            const slugRes = await client.query(
+                `SELECT id FROM "Organization" WHERE LOWER(slug) = LOWER($1) LIMIT 1`,
+                [slug]
+            )
+            if (slugRes.rows.length > 0) {
+                throw serviceError('Organization identifier (slug) is already in use', 409)
+            }
+        }
+
+        const now = new Date()
+        const orgId = randomUUID()
+        const orgRes = await client.query(
+            `INSERT INTO "Organization" (id, name, slug, email, status, description, "createdAt", "updatedAt")
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+             RETURNING *`,
+            [orgId, name, slug || null, email || null, status, description || null, now, now]
+        )
+        const organization = orgRes.rows[0]
+
+        let initialAdmin = null
+        if (initialAdminEmail) {
+            const existingUser = await client.query(
+                `SELECT id, name, email, "systemRole", "accountStatus" FROM "User" WHERE LOWER(email) = LOWER($1) LIMIT 1`,
+                [initialAdminEmail]
+            )
+            if (existingUser.rows.length > 0) {
+                initialAdmin = existingUser.rows[0]
+            } else {
+                const adminId = randomUUID()
+                const createdAdmin = await client.query(
+                    `INSERT INTO "User" (id, name, email, "passwordHash", "systemRole", "accountStatus", "createdAt", "updatedAt")
+                     VALUES ($1, $2, $3, $4, 'USER', 'ACTIVE', $5, $6)
+                     RETURNING id, name, email, "systemRole", "accountStatus"`,
+                    [adminId, initialAdminName || 'Organization Admin', initialAdminEmail.toLowerCase(), initialAdminPasswordHash, now, now]
+                )
+                initialAdmin = createdAdmin.rows[0]
+            }
+
+            await client.query(
+                `INSERT INTO "OrganizationMember" ("organizationId", "userId", role, "joinedAt")
+                 VALUES ($1, $2, 'ADMIN', $3)
+                 ON CONFLICT ("organizationId", "userId") DO UPDATE SET role = 'ADMIN'`,
+                [orgId, initialAdmin.id, now]
+            )
+            await client.query(
+                `INSERT INTO "AuditLog" (
+                    id, "actorUserId", action, "resourceType", "resourceId", result, details, "createdAt"
+                 )
+                 VALUES ($1, $2, 'ORGANIZATION_ADMIN_ASSIGNED', 'USER', $3, 'SUCCESS', $4::jsonb, $5)`,
+                [randomUUID(), actorUserId, initialAdmin.id, JSON.stringify({ organizationId: orgId, role: 'ADMIN' }), now]
+            )
+        }
+
+        await client.query(
+            `INSERT INTO "AuditLog" (
+                id, "actorUserId", action, "resourceType", "resourceId", result, details, "createdAt"
+             )
+             VALUES ($1, $2, 'ORGANIZATION_CREATED', 'ORGANIZATION', $3, 'SUCCESS', $4::jsonb, $5)`,
+            [randomUUID(), actorUserId, orgId, JSON.stringify({ name, slug: slug || null, status }), now]
+        )
+
+        return { organization, initialAdmin }
+    })
+}
+
+export async function getOrganizationDetails({ actorUserId, organizationId }) {
+    if (!uuidRegex.test(organizationId || '')) throw serviceError('Organization ID must be valid', 400)
+    await assertSystemAdmin(actorUserId)
+
+    const orgRes = await query(`SELECT * FROM "Organization" WHERE id = $1 LIMIT 1`, [organizationId])
+    const organization = orgRes.rows[0]
+    if (!organization) throw serviceError('Organization not found', 404)
+
+    const [membersRes, teamsRes, projectsRes, tasksRes, logsRes] = await Promise.all([
+        query(
+            `SELECT om.role, om."joinedAt", u.id, u.name, u.email, u."accountStatus", u."systemRole", u."lastActiveAt"
+             FROM "OrganizationMember" om
+             JOIN "User" u ON u.id = om."userId"
+             WHERE om."organizationId" = $1
+             ORDER BY om."joinedAt" ASC`,
+            [organizationId]
+        ),
+        query(
+            `SELECT t.id, t.name, t.description, t."createdAt",
+                    (SELECT COUNT(*)::int FROM "TeamMember" tm WHERE tm."teamId" = t.id) AS "memberCount"
+             FROM "Team" t
+             WHERE t."organizationId" = $1
+             ORDER BY t."createdAt" DESC`,
+            [organizationId]
+        ),
+        query(
+            `SELECT p.id, p.name, p."key", p.status, p.priority, p."startDate", p."dueDate", p."createdAt",
+                    creator.name AS lead,
+                    (SELECT COUNT(*)::int FROM "Task" task WHERE task."projectId" = p.id) AS "taskCount",
+                    (SELECT COUNT(*)::int FROM "Task" task WHERE task."projectId" = p.id AND task.status = 'COMPLETED') AS "completedTasks"
+             FROM "Project" p
+             LEFT JOIN "User" creator ON creator.id = p."createdById"
+             WHERE p."organizationId" = $1
+             ORDER BY p."createdAt" DESC`,
+            [organizationId]
+        ),
+        query(
+            `SELECT task.id, task.title, task.status, task.priority, task."startDate", task."dueDate", task."createdAt",
+                    p.name AS "projectName", assignee.name AS "assigneeName"
+             FROM "Task" task
+             JOIN "Project" p ON p.id = task."projectId"
+             LEFT JOIN "User" assignee ON assignee.id = task."assigneeId"
+             WHERE p."organizationId" = $1
+             ORDER BY task."createdAt" DESC
+             LIMIT 100`,
+            [organizationId]
+        ),
+        query(
+            `SELECT log.id, log.action, log."resourceType", log."resourceId", log.result, log."createdAt",
+                    actor.name AS "actorName", actor.email AS "actorEmail"
+             FROM "AuditLog" log
+             LEFT JOIN "User" actor ON actor.id = log."actorUserId"
+             WHERE (log.details->>'organizationId') = $1 OR log."resourceId" = $1
+             ORDER BY log."createdAt" DESC
+             LIMIT 30`,
+            [organizationId]
+        ),
+    ])
+
+    await query(
+        `INSERT INTO "AuditLog" (
+            id, "actorUserId", action, "resourceType", "resourceId", result, details, "createdAt"
+         )
+         VALUES ($1, $2, 'PLATFORM_ORGANIZATION_INSPECTED', 'ORGANIZATION', $3, 'SUCCESS', $4::jsonb, $5)`,
+        [randomUUID(), actorUserId, organizationId, JSON.stringify({ organizationId }), new Date()]
+    ).catch(() => null)
+
+    const members = membersRes.rows
+    return {
+        organization,
+        admins: members.filter((m) => m.role === 'ADMIN'),
+        managers: members.filter((m) => m.role === 'MANAGER'),
+        developers: members.filter((m) => m.role === 'MEMBER'),
+        members,
+        teams: teamsRes.rows,
+        projects: projectsRes.rows,
+        tasks: tasksRes.rows,
+        auditLogs: logsRes.rows,
+    }
+}
+
+export async function updateOrganization({ actorUserId, organizationId, changes }) {
+    if (!uuidRegex.test(organizationId || '')) throw serviceError('Organization ID must be valid', 400)
+    return withTransaction(async (client) => {
+        await assertAdminWithClient(client, actorUserId)
+
+        const currentRes = await client.query(`SELECT * FROM "Organization" WHERE id = $1 FOR UPDATE`, [organizationId])
+        if (currentRes.rows.length === 0) throw serviceError('Organization not found', 404)
+
+        if (changes.slug) {
+            const slugRes = await client.query(
+                `SELECT id FROM "Organization" WHERE LOWER(slug) = LOWER($1) AND id <> $2 LIMIT 1`,
+                [changes.slug, organizationId]
+            )
+            if (slugRes.rows.length > 0) {
+                throw serviceError('Organization identifier (slug) is already in use', 409)
+            }
+        }
+
+        const fields = []
+        const values = [organizationId]
+        const allowed = new Set(['name', 'slug', 'email', 'description', 'logoUrl', 'status'])
+        for (const [k, v] of Object.entries(changes)) {
+            if (!allowed.has(k)) continue
+            fields.push(`"${k}" = $${values.length + 1}`)
+            values.push(v)
+        }
+        if (fields.length === 0) throw serviceError('At least one organization field is required', 400)
+        fields.push(`"updatedAt" = $${values.length + 1}`)
+        values.push(new Date())
+
+        const updatedRes = await client.query(
+            `UPDATE "Organization" SET ${fields.join(', ')} WHERE id = $1 RETURNING *`,
+            values
+        )
+        const action = changes.status === 'SUSPENDED'
+            ? 'ORGANIZATION_SUSPENDED'
+            : changes.status === 'ACTIVE'
+                ? 'ORGANIZATION_ACTIVATED'
+                : 'ORGANIZATION_UPDATED'
+
+        await client.query(
+            `INSERT INTO "AuditLog" (
+                id, "actorUserId", action, "resourceType", "resourceId", result, details, "createdAt"
+             )
+             VALUES ($1, $2, $3, 'ORGANIZATION', $4, 'SUCCESS', $5::jsonb, $6)`,
+            [randomUUID(), actorUserId, action, organizationId, JSON.stringify({ changedFields: Object.keys(changes) }), new Date()]
+        )
+        return updatedRes.rows[0]
+    })
+}
+
+export async function getPlatformSettings(actorUserId) {
+    await assertSystemAdmin(actorUserId)
+    const res = await query(`SELECT * FROM "PlatformSettings" WHERE id = 'default' LIMIT 1`)
+    return res.rows[0] || {
+        id: 'default',
+        platformName: 'WorkFlowX',
+        defaultOrgStatus: 'ACTIVE',
+        allowSelfRegistration: true,
+        sessionTimeoutMinutes: 60,
+        requireMfaForAdmins: false,
+    }
+}
+
+export async function updatePlatformSettings({ actorUserId, changes }) {
+    return withTransaction(async (client) => {
+        await assertAdminWithClient(client, actorUserId)
+        const fields = []
+        const values = ['default']
+        const allowed = new Set(['platformName', 'defaultOrgStatus', 'allowSelfRegistration', 'sessionTimeoutMinutes', 'requireMfaForAdmins'])
+        for (const [k, v] of Object.entries(changes)) {
+            if (!allowed.has(k)) continue
+            fields.push(`"${k}" = $${values.length + 1}`)
+            values.push(v)
+        }
+        if (fields.length === 0) throw serviceError('At least one setting field is required', 400)
+        fields.push(`"updatedAt" = $${values.length + 1}`)
+        values.push(new Date())
+
+        const updated = await client.query(
+            `UPDATE "PlatformSettings" SET ${fields.join(', ')} WHERE id = $1 RETURNING *`,
+            values
+        )
+        await client.query(
+            `INSERT INTO "AuditLog" (
+                id, "actorUserId", action, "resourceType", "resourceId", result, details, "createdAt"
+             )
+             VALUES ($1, $2, 'PLATFORM_SETTINGS_UPDATED', 'PLATFORM_SETTINGS', 'default', 'SUCCESS', $3::jsonb, $4)`,
+            [randomUUID(), actorUserId, JSON.stringify({ changedFields: Object.keys(changes) }), new Date()]
+        )
+        return updated.rows[0]
+    })
 }

@@ -1,4 +1,5 @@
 import { cacheGet, cacheSet, cacheDelByPrefix } from '../config/redis.js'
+import { isOrganizationSuspended } from '../middleware/authenticate.js'
 import { assertValidCreationDates, extractDateOnlyString, parseDateInput } from '../utils/dateUtils.js'
 
 const statuses = new Set(['PLANNING', 'ACTIVE', 'ON_HOLD', 'COMPLETED', 'ARCHIVED'])
@@ -87,6 +88,7 @@ export function createProjectService(projectRepository) {
 
             if (name.length < 2) throw serviceError('Project name must be at least 2 characters', 400)
             if (!organizationId) throw serviceError('Organization is required', 400)
+            if (isOrganizationSuspended(organizationId)) throw serviceError('This organization is currently suspended', 403)
             if (!statuses.has(status) || !visibilities.has(visibility) || !priorities.has(priority)) throw serviceError('Invalid project options', 400)
             if (!userId) throw serviceError('Authentication required', 401)
 
@@ -111,6 +113,7 @@ export function createProjectService(projectRepository) {
 
         async list(organizationId, userId) {
             if (!organizationId) throw serviceError('Organization is required', 400)
+            if (isOrganizationSuspended(organizationId)) throw serviceError('This organization is currently suspended', 403)
             if (!userId) throw serviceError('Authentication required', 401)
 
             const cacheKey = `projects:${organizationId}:${userId}`

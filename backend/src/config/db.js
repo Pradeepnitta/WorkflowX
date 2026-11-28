@@ -49,3 +49,34 @@ export async function withTransaction(callback) {
         client.release()
     }
 }
+
+export async function ensureMultiTenantSchema() {
+    await query(`
+        ALTER TABLE "Organization"
+        ADD COLUMN IF NOT EXISTS slug TEXT,
+        ADD COLUMN IF NOT EXISTS email TEXT,
+        ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'ACTIVE',
+        ADD COLUMN IF NOT EXISTS "logoUrl" TEXT
+    `)
+    await query(`
+        CREATE UNIQUE INDEX IF NOT EXISTS "Organization_slug_unique"
+        ON "Organization" (LOWER(slug))
+        WHERE slug IS NOT NULL
+    `)
+    await query(`
+        CREATE TABLE IF NOT EXISTS "PlatformSettings" (
+            id TEXT PRIMARY KEY,
+            "platformName" TEXT NOT NULL DEFAULT 'WorkFlowX',
+            "defaultOrgStatus" TEXT NOT NULL DEFAULT 'ACTIVE',
+            "allowSelfRegistration" BOOLEAN NOT NULL DEFAULT true,
+            "sessionTimeoutMinutes" INTEGER NOT NULL DEFAULT 60,
+            "requireMfaForAdmins" BOOLEAN NOT NULL DEFAULT false,
+            "updatedAt" TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+    `)
+    await query(`
+        INSERT INTO "PlatformSettings" (id, "platformName")
+        VALUES ('default', 'WorkFlowX')
+        ON CONFLICT (id) DO NOTHING
+    `)
+}

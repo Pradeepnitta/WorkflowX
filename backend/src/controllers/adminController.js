@@ -114,5 +114,48 @@ export function createAdminController({ organizationService, systemAdminService,
             })
             sendJson(response, 200, { data })
         },
+
+        async listOrganizations(request, response, user) {
+            const data = await systemAdminService.organizations(user.sub, {
+                search: request.query?.search,
+                status: request.query?.status,
+                sort: request.query?.sort,
+                limit: request.query?.limit,
+                offset: request.query?.offset,
+            })
+            sendJson(response, 200, { data })
+        },
+
+        async createPlatformOrganization(request, response, user) {
+            const input = await readBody(request)
+            const data = await systemAdminService.createOrganization(user.sub, input)
+            sendJson(response, 201, { data })
+        },
+
+        async getOrganizationDetails(request, response, user, organizationId) {
+            const data = await systemAdminService.organizationDetails(user.sub, organizationId)
+            sendJson(response, 200, { data })
+        },
+
+        async updatePlatformOrganization(request, response, user, organizationId) {
+            const input = await readBody(request)
+            const data = await systemAdminService.updateOrganization(user.sub, organizationId, input)
+            const io = getIO ? getIO() : null
+            if (io && data?.id) {
+                io.to(`organization:${data.id}`).emit('organization:updated', data)
+            }
+            sendJson(response, 200, { data })
+        },
+
+        async getPlatformSettings(request, response, user) {
+            const data = await systemAdminService.platformSettings(user.sub)
+            sendJson(response, 200, { data })
+        },
+
+        async updatePlatformSettings(request, response, user) {
+            const input = await readBody(request)
+            const data = await systemAdminService.updatePlatformSettings(user.sub, input)
+            sendJson(response, 200, { data })
+        },
     }
 }

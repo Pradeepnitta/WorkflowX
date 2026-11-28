@@ -36,3 +36,36 @@ export async function updateSystemAdminUser(userId, changes) {
 export async function getSystemAdminAuditLogs(filters = {}) {
     return authenticatedRequest(`/api/admin/audit-logs${queryString(filters)}`)
 }
+
+export async function getSystemAdminOrganizations(filters = {}) {
+    return authenticatedRequest(`/api/admin/organizations${queryString(filters)}`)
+}
+
+export async function createSystemAdminOrganization(input) {
+    return authenticatedRequest('/api/admin/organizations', {
+        method: 'POST',
+        body: JSON.stringify(input),
+    })
+}
+
+export async function getSystemAdminOrganizationDetails(organizationId) {
+    return authenticatedRequest(`/api/admin/organizations/${encodeURIComponent(organizationId)}`)
+}
+
+export async function updateSystemAdminOrganization(organizationId, changes) {
+    return authenticatedRequest(`/api/admin/organizations/${encodeURIComponent(organizationId)}`, {
+        method: 'PATCH',
+        body: JSON.stringify(changes),
+    })
+}
+
+export async function getPlatformSettings() {
+    return authenticatedRequest('/api/admin/settings')
+}
+
+export async function updatePlatformSettings(changes) {
+    return authenticatedRequest('/api/admin/settings', {
+        method: 'PATCH',
+        body: JSON.stringify(changes),
+    })
+}
