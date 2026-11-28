@@ -14,6 +14,8 @@ import SearchPage from './pages/SearchPage.jsx'
 import ProfilePage from './pages/ProfilePage.jsx'
 import SettingsPage from './pages/SettingsPage.jsx'
 import AdminPage from './pages/AdminPage.jsx'
+import AdminOverviewPage from './pages/AdminOverviewPage.jsx'
+import AdminTasksPage from './pages/AdminTasksPage.jsx'
 import SystemAdminPage from './pages/SystemAdminPage.jsx'
 import ManagerDashboardPage from './pages/ManagerDashboardPage.jsx'
 import DeveloperDashboardPage from './pages/DeveloperDashboardPage.jsx'
@@ -32,6 +34,9 @@ function DashboardHomeRoute() {
     }
     if (String(organization?.role || '').toUpperCase() === 'MEMBER') {
         return <Navigate to="/developer" replace />
+    }
+    if (String(organization?.role || '').toUpperCase() === 'ADMIN') {
+        return <AdminOverviewPage />
     }
 
     return <DashboardOverviewPage />
@@ -128,6 +133,9 @@ function TasksRoute() {
     if (String(organization?.role || '').toUpperCase() === 'MEMBER') {
         return <DeveloperDashboardPage view="tasks" />
     }
+    if (String(organization?.role || '').toUpperCase() === 'ADMIN') {
+        return <AdminTasksPage />
+    }
 
     return <TasksPage />
 }
@@ -167,6 +175,7 @@ function App() {
                     <Route path="/developer/submissions" element={<DeveloperRoleRoute view="submissions" />} />
                     <Route path="/developer/performance" element={<DeveloperRoleRoute view="performance" />} />
                         <Route path="/tasks" element={<TasksRoute />} />
+                        <Route path="/tasks/:taskId" element={<TasksRoute />} />
                     <Route path="/projects" element={<DeveloperWorkspaceRoute view="projects" fallback={<ProjectsPage />} />} />
                     <Route path="/teams" element={<DeveloperWorkspaceRoute view="team" fallback={<TeamsPage />} />} />
                         <Route path="/members" element={<OrganizationMembersPage />} />
