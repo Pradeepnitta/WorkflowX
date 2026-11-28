@@ -8,7 +8,7 @@ function LoginPage() {
     const [email, setEmail] = useState('')
     const [password, setPassword] = useState('')
     const [adminKey, setAdminKey] = useState('')
-    const [isSystemAdminLogin, setIsSystemAdminLogin] = useState(false)
+    const [isSuperAdminLogin, setIsSuperAdminLogin] = useState(false)
     const [showPassword, setShowPassword] = useState(false)
     const [showAdminKey, setShowAdminKey] = useState(false)
     const [isSubmitting, setIsSubmitting] = useState(false)
@@ -31,17 +31,22 @@ function LoginPage() {
         setIsSubmitting(true)
 
         try {
-            await login({
+            const session = await login({
                 email: email.trim(),
                 password,
-                isAdminLogin: isSystemAdminLogin,
-                adminKey: isSystemAdminLogin ? adminKey.trim() : undefined,
+                isAdminLogin: isSuperAdminLogin,
+                adminKey: isSuperAdminLogin ? adminKey.trim() : undefined,
             })
-            navigate(destination, { replace: true })
+            const user = session?.user
+            if (isSuperAdminLogin || user?.systemRole === 'ADMIN') {
+                navigate('/system-admin', { replace: true })
+            } else {
+                navigate(destination, { replace: true })
+            }
         } catch (requestError) {
             const message = requestError.message || 'Unable to sign in. Please try again.'
             if (message.toLowerCase().includes('admin secret key')) {
-                setIsSystemAdminLogin(true)
+                setIsSuperAdminLogin(true)
             }
             setError(message)
         } finally {
@@ -52,10 +57,67 @@ function LoginPage() {
     return (
         <AuthShell mode="login">
             <header className="auth-heading">
-                <span className="auth-eyebrow">Workspace access</span>
-                <h1 id="login-title">Welcome back</h1>
-                <p>Sign in to pick up where your team left off.</p>
+                <span className="auth-eyebrow">
+                    {isSuperAdminLogin ? 'Platform governance' : 'Organization workspace'}
+                </span>
+                <h1 id="login-title">
+                    {isSuperAdminLogin ? 'Platform Super Admin' : 'Welcome back'}
+                </h1>
+                <p>
+                    {isSuperAdminLogin
+                        ? 'Sign in with your platform credentials and bootstrap secret.'
+                        : 'Sign in as an Organization Admin, Manager, Developer, or Viewer.'}
+                </p>
             </header>
+
+            <div
+                role="tablist"
+                aria-label="Sign-in mode"
+                style={{
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 1fr',
+                    gap: 6,
+                    padding: 4,
+                    borderRadius: 10,
+                    background: '#f4f4f5',
+                    marginBottom: 18,
+                }}
+            >
+                <button
+                    type="button"
+                    role="tab"
+                    aria-selected={!isSuperAdminLogin}
+                    onClick={() => { setIsSuperAdminLogin(false); setError('') }}
+                    style={{
+                        height: 34,
+                        borderRadius: 8,
+                        fontSize: 13,
+                        fontWeight: 600,
+                        background: !isSuperAdminLogin ? '#fff' : 'transparent',
+                        color: !isSuperAdminLogin ? '#18181b' : '#71717a',
+                        boxShadow: !isSuperAdminLogin ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
+                    }}
+                >
+                    Workspace Member
+                </button>
+                <button
+                    type="button"
+                    role="tab"
+                    aria-selected={isSuperAdminLogin}
+                    onClick={() => { setIsSuperAdminLogin(true); setError('') }}
+                    style={{
+                        height: 34,
+                        borderRadius: 8,
+                        fontSize: 13,
+                        fontWeight: 600,
+                        background: isSuperAdminLogin ? '#fff' : 'transparent',
+                        color: isSuperAdminLogin ? '#18181b' : '#71717a',
+                        boxShadow: isSuperAdminLogin ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
+                    }}
+                >
+                    Platform Super Admin
+                </button>
+            </div>
 
             <form className="auth-form" onSubmit={submit} aria-labelledby="login-title">
                 <label className="auth-field" htmlFor="login-email">
@@ -68,7 +130,7 @@ function LoginPage() {
                         value={email}
                         onChange={(event) => setEmail(event.target.value)}
                         autoComplete="username"
-                        placeholder="you@company.com"
+                        placeholder={isSuperAdminLogin ? 'platformadmin@workflowx.com' : 'you@company.com'}
                         required
                     />
                 </label>
@@ -99,64 +161,43 @@ function LoginPage() {
                     />
                 </div>
 
-                <div className="auth-admin-access">
-                    <div className="auth-admin-access-heading">
-                        <div>
-                            <strong>System administrator?</strong>
-                            <p>Global access uses a separate, protected sign-in.</p>
-                        </div>
-                        <button
-                            className="auth-text-button"
-                            type="button"
-                            aria-expanded={isSystemAdminLogin}
-                            aria-controls="system-admin-login-fields"
-                            onClick={() => {
-                                setIsSystemAdminLogin((isEnabled) => !isEnabled)
-                                setError('')
-                            }}
-                        >
-                            {isSystemAdminLogin ? 'Standard sign in' : 'System Admin'}
-                        </button>
-                    </div>
-
-                    {isSystemAdminLogin && (
-                        <div className="auth-admin-fields" id="system-admin-login-fields">
-                            <div className="auth-field">
-                                <div className="auth-field-heading">
-                                    <label htmlFor="login-admin-key">System Admin key</label>
-                                    <button
-                                        className="auth-text-button"
-                                        type="button"
-                                        onClick={() => setShowAdminKey((visible) => !visible)}
-                                        aria-label={`${showAdminKey ? 'Hide' : 'Show'} System Admin key`}
-                                        aria-pressed={showAdminKey}
-                                    >
-                                        {showAdminKey ? 'Hide' : 'Show'}
-                                    </button>
-                                </div>
-                                <input
-                                    id="login-admin-key"
-                                    className="auth-control"
-                                    name="system_admin_key"
-                                    type={showAdminKey ? 'text' : 'password'}
-                                    value={adminKey}
-                                    onChange={(event) => setAdminKey(event.target.value)}
-                                    autoComplete="off"
-                                    placeholder="Enter your System Admin key"
-                                    required={isSystemAdminLogin}
-                                />
+                {isSuperAdminLogin && (
+                    <div className="auth-admin-fields" id="system-admin-login-fields">
+                        <div className="auth-field">
+                            <div className="auth-field-heading">
+                                <label htmlFor="login-admin-key">Platform Bootstrap Secret</label>
+                                <button
+                                    className="auth-text-button"
+                                    type="button"
+                                    onClick={() => setShowAdminKey((visible) => !visible)}
+                                    aria-label={`${showAdminKey ? 'Hide' : 'Show'} Platform Bootstrap Secret`}
+                                    aria-pressed={showAdminKey}
+                                >
+                                    {showAdminKey ? 'Hide' : 'Show'}
+                                </button>
                             </div>
-                            <p className="auth-admin-note">
-                                Workspace Admins, Managers, and Members use standard sign in. This key is only for global System Admin accounts.
-                            </p>
+                            <input
+                                id="login-admin-key"
+                                className="auth-control"
+                                name="system_admin_key"
+                                type={showAdminKey ? 'text' : 'password'}
+                                value={adminKey}
+                                onChange={(event) => setAdminKey(event.target.value)}
+                                autoComplete="off"
+                                placeholder="Enter Platform Bootstrap Secret"
+                                required
+                            />
                         </div>
-                    )}
-                </div>
+                        <p className="auth-admin-note">
+                            Organization Admins, Managers, and Developers should sign in under Workspace Member.
+                        </p>
+                    </div>
+                )}
 
                 {error && <div className="auth-alert" role="alert">{error}</div>}
 
                 <button className="auth-submit" type="submit" disabled={isSubmitting}>
-                    {isSubmitting ? 'Signing in...' : 'Sign in'}
+                    {isSubmitting ? 'Signing in...' : isSuperAdminLogin ? 'Sign in to Platform Console' : 'Sign in'}
                     {!isSubmitting && <span aria-hidden="true">→</span>}
                 </button>
             </form>

@@ -7,6 +7,12 @@ import '../App.css'
 
 const WORKSPACE_ROLES = [
     {
+        key: 'ADMIN',
+        mark: 'A',
+        title: 'Organization Admin',
+        description: 'Create and govern your organization, users, projects, and teams.',
+    },
+    {
         key: 'MANAGER',
         mark: 'M',
         title: 'Manager',
@@ -31,8 +37,8 @@ function RegisterPage() {
     const [email, setEmail] = useState('')
     const [password, setPassword] = useState('')
     const [workspaceName, setWorkspaceName] = useState('')
-    const [selectedRole, setSelectedRole] = useState('MEMBER')
-    const [isSystemAdminSignup, setIsSystemAdminSignup] = useState(false)
+    const [selectedRole, setSelectedRole] = useState('ADMIN')
+    const [isSuperAdminSignup, setIsSuperAdminSignup] = useState(false)
     const [adminKey, setAdminKey] = useState('')
     const [showPassword, setShowPassword] = useState(false)
     const [showAdminKey, setShowAdminKey] = useState(false)
@@ -138,27 +144,31 @@ function RegisterPage() {
             return
         }
 
-        const accountRole = isSystemAdminSignup ? 'ADMIN' : selectedRole
-        const workspaceRole = isSystemAdminSignup ? 'ADMIN' : selectedRole
+        const accountRole = isSuperAdminSignup ? 'ADMIN' : selectedRole
         setIsSubmitting(true)
 
         try {
             await register({
-                name,
+                name: name.trim(),
                 email: email.trim(),
                 password,
-                role: accountRole,
-                adminKey: isSystemAdminSignup ? adminKey.trim() : undefined,
+                role: isSuperAdminSignup ? 'ADMIN' : 'USER',
+                adminKey: isSuperAdminSignup ? adminKey.trim() : undefined,
                 otp: otpCode,
                 verificationToken,
                 requireOtpVerification: true,
             })
 
-            const organizationName = workspaceName.trim() || `${name.trim()}'s Workspace`
+            if (isSuperAdminSignup) {
+                navigate('/system-admin', { replace: true })
+                return
+            }
+
+            const organizationName = workspaceName.trim() || `${name.trim()}'s Organization`
             await createOrganization({
                 name: organizationName,
                 description: `${accountRole} workspace`,
-                role: workspaceRole,
+                role: selectedRole,
             })
             navigate('/', { replace: true })
         } catch (requestError) {
@@ -171,10 +181,67 @@ function RegisterPage() {
     return (
         <AuthShell mode="register">
             <header className="auth-heading">
-                <span className="auth-eyebrow">Create your workspace</span>
-                <h1 id="register-title">Make room for great work</h1>
-                <p>Set up your account and choose how you’ll contribute.</p>
+                <span className="auth-eyebrow">
+                    {isSuperAdminSignup ? 'Platform bootstrap' : 'Create your organization'}
+                </span>
+                <h1 id="register-title">
+                    {isSuperAdminSignup ? 'Bootstrap Platform Super Admin' : 'Make room for great work'}
+                </h1>
+                <p>
+                    {isSuperAdminSignup
+                        ? 'Provision the global Platform Super Admin account using the configured bootstrap secret.'
+                        : 'Set up your organization account and choose your workspace role.'}
+                </p>
             </header>
+
+            <div
+                role="tablist"
+                aria-label="Registration mode"
+                style={{
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 1fr',
+                    gap: 6,
+                    padding: 4,
+                    borderRadius: 10,
+                    background: '#f4f4f5',
+                    marginBottom: 18,
+                }}
+            >
+                <button
+                    type="button"
+                    role="tab"
+                    aria-selected={!isSuperAdminSignup}
+                    onClick={() => { setIsSuperAdminSignup(false); setError('') }}
+                    style={{
+                        height: 34,
+                        borderRadius: 8,
+                        fontSize: 13,
+                        fontWeight: 600,
+                        background: !isSuperAdminSignup ? '#fff' : 'transparent',
+                        color: !isSuperAdminSignup ? '#18181b' : '#71717a',
+                        boxShadow: !isSuperAdminSignup ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
+                    }}
+                >
+                    Organization Workspace
+                </button>
+                <button
+                    type="button"
+                    role="tab"
+                    aria-selected={isSuperAdminSignup}
+                    onClick={() => { setIsSuperAdminSignup(true); setError('') }}
+                    style={{
+                        height: 34,
+                        borderRadius: 8,
+                        fontSize: 13,
+                        fontWeight: 600,
+                        background: isSuperAdminSignup ? '#fff' : 'transparent',
+                        color: isSuperAdminSignup ? '#18181b' : '#71717a',
+                        boxShadow: isSuperAdminSignup ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
+                    }}
+                >
+                    Platform Super Admin
+                </button>
+            </div>
 
             <form className="auth-form" onSubmit={submit} aria-labelledby="register-title">
                 <label className="auth-field" htmlFor="register-name">
@@ -198,98 +265,70 @@ function RegisterPage() {
                         <label htmlFor="register-email">Work email</label>
                         {isEmailVerified && <span className="auth-verified-pill">Verified</span>}
                     </div>
-                    <input
-                        id="register-email"
-                        className="auth-control"
-                        name="email"
-                        type="email"
-                        value={email}
-                        onChange={(event) => handleEmailChange(event.target.value)}
-                        autoComplete="email"
-                        placeholder="you@company.com"
-                        readOnly={isEmailVerified}
-                        required
-                    />
+                    <div className="auth-input-action">
+                        <input
+                            id="register-email"
+                            className="auth-control"
+                            name="email"
+                            type="email"
+                            value={email}
+                            onChange={(event) => handleEmailChange(event.target.value)}
+                            autoComplete="email"
+                            placeholder={isSuperAdminSignup ? 'platformadmin@workflowx.com' : 'you@company.com'}
+                            required
+                        />
+                        <button
+                            type="button"
+                            className="auth-inline-button"
+                            onClick={handleSendOtp}
+                            disabled={isSendingOtp || otpCooldown > 0 || !email.trim()}
+                        >
+                            {isSendingOtp
+                                ? 'Sending...'
+                                : otpCooldown > 0
+                                    ? `${otpCooldown}s`
+                                    : otpSent
+                                        ? 'Resend'
+                                        : 'Verify email'}
+                        </button>
+                    </div>
+                </div>
 
-                    {!isEmailVerified && (
-                        <div className="auth-otp">
-                            {!otpSent ? (
-                                <div className="auth-otp-start">
-                                    <p>Verify your email to protect your new account.</p>
-                                    <button
-                                        className="auth-secondary-button"
-                                        type="button"
-                                        onClick={handleSendOtp}
-                                        disabled={isSendingOtp || !email.trim()}
-                                    >
-                                        {isSendingOtp ? 'Sending code...' : 'Send verification code'}
-                                    </button>
-                                </div>
-                            ) : (
-                                <div className="auth-otp-enter">
-                                    <div className="auth-otp-heading">
-                                        <span>Enter the 6-digit code sent to your inbox.</span>
-                                        {otpCooldown > 0 ? (
-                                            <span className="auth-muted">Resend in {otpCooldown}s</span>
-                                        ) : (
-                                            <button
-                                                className="auth-text-button"
-                                                type="button"
-                                                onClick={handleSendOtp}
-                                                disabled={isSendingOtp}
-                                            >
-                                                {isSendingOtp ? 'Sending...' : 'Resend'}
-                                            </button>
-                                        )}
-                                    </div>
-                                    <div className="auth-otp-controls">
-                                        <input
-                                            id="register-otp"
-                                            className="auth-control auth-otp-input"
-                                            type="text"
-                                            inputMode="numeric"
-                                            autoComplete="one-time-code"
-                                            maxLength={6}
-                                            value={otpCode}
-                                            onChange={handleOtpInput}
-                                            placeholder="000000"
-                                            aria-label="Six-digit email verification code"
-                                            disabled={isVerifyingOtp}
-                                        />
-                                        <button
-                                            className="auth-secondary-button"
-                                            type="button"
-                                            onClick={() => void handleVerifyOtp()}
-                                            disabled={isVerifyingOtp || otpCode.length !== 6}
-                                        >
-                                            {isVerifyingOtp ? 'Verifying...' : 'Verify'}
-                                        </button>
-                                    </div>
-                                </div>
-                            )}
-                            {otpError && (
-                                <p className="auth-inline-alert" role="alert">
-                                    {otpError}
-                                    {accountAlreadyExists && <> <Link to="/login">Sign in instead</Link></>}
-                                </p>
-                            )}
+                {otpSent && !isEmailVerified && (
+                    <div className="auth-otp-box">
+                        <div className="auth-field-heading">
+                            <label htmlFor="register-otp">6-digit verification code</label>
+                            <span className="auth-otp-hint">Sent to {email}</span>
                         </div>
-                    )}
-
-                    {isEmailVerified && (
-                        <div className="auth-verified-banner">
-                            <span aria-hidden="true">✓</span>
-                            <span>Email verified. You can continue.</span>
+                        <div className="auth-input-action">
+                            <input
+                                id="register-otp"
+                                className="auth-control auth-otp-input"
+                                type="text"
+                                inputMode="numeric"
+                                maxLength={6}
+                                value={otpCode}
+                                onChange={handleOtpInput}
+                                placeholder="000000"
+                            />
                             <button
-                                className="auth-text-button"
                                 type="button"
-                                onClick={() => handleEmailChange(email)}
+                                className="auth-inline-button"
+                                onClick={() => handleVerifyOtp()}
+                                disabled={isVerifyingOtp || otpCode.length !== 6}
                             >
-                                Change
+                                {isVerifyingOtp ? 'Checking...' : 'Confirm'}
                             </button>
                         </div>
-                    )}
-                </div>
+                    </div>
+                )}
+
+                {otpError && (
+                    <div className="auth-alert" role="alert">
+                        {otpError}{' '}
+                        {accountAlreadyExists && <Link to="/login">Sign in instead</Link>}
+                    </div>
+                )}
 
                 <div className="auth-field">
                     <div className="auth-field-heading">
@@ -307,7 +346,7 @@ function RegisterPage() {
                     <input
                         id="register-password"
                         className="auth-control"
-                        name="new-password"
+                        name="password"
                         type={showPassword ? 'text' : 'password'}
                         value={password}
                         onChange={(event) => setPassword(event.target.value)}
@@ -318,24 +357,52 @@ function RegisterPage() {
                     />
                 </div>
 
-                {isSystemAdminSignup ? (
-                    <div className="auth-system-admin-card">
-                        <div className="auth-system-admin-title">
-                            <span className="auth-role-mark auth-role-mark-admin">S</span>
-                            <div>
-                                <strong>System Administrator setup</strong>
-                                <p>One-time bootstrap for global application access.</p>
+                {!isSuperAdminSignup ? (
+                    <>
+                        <label className="auth-field" htmlFor="register-workspace">
+                            Organization name
+                            <input
+                                id="register-workspace"
+                                className="auth-control"
+                                type="text"
+                                value={workspaceName}
+                                onChange={(event) => setWorkspaceName(event.target.value)}
+                                placeholder="e.g. Acme Engineering"
+                            />
+                        </label>
+
+                        <div className="auth-field">
+                            <span style={{ fontSize: 13, fontWeight: 600 }}>Organization role</span>
+                            <div className="auth-role-grid">
+                                {WORKSPACE_ROLES.map((roleOption) => {
+                                    const active = selectedRole === roleOption.key
+                                    return (
+                                        <button
+                                            key={roleOption.key}
+                                            type="button"
+                                            className={`auth-role-option ${active ? 'is-selected' : ''}`}
+                                            onClick={() => setSelectedRole(roleOption.key)}
+                                        >
+                                            <span className="auth-role-mark">{roleOption.mark}</span>
+                                            <span>
+                                                <strong>{roleOption.title}</strong>
+                                                <small>{roleOption.description}</small>
+                                            </span>
+                                        </button>
+                                    )
+                                })}
                             </div>
                         </div>
+                    </>
+                ) : (
+                    <div className="auth-admin-fields">
                         <div className="auth-field">
                             <div className="auth-field-heading">
-                                <label htmlFor="register-admin-key">System Admin key</label>
+                                <label htmlFor="register-admin-key">Platform Bootstrap Secret</label>
                                 <button
                                     className="auth-text-button"
                                     type="button"
                                     onClick={() => setShowAdminKey((visible) => !visible)}
-                                    aria-label={`${showAdminKey ? 'Hide' : 'Show'} System Admin key`}
-                                    aria-pressed={showAdminKey}
                                 >
                                     {showAdminKey ? 'Hide' : 'Show'}
                                 </button>
@@ -343,87 +410,29 @@ function RegisterPage() {
                             <input
                                 id="register-admin-key"
                                 className="auth-control"
-                                name="system-admin-key"
                                 type={showAdminKey ? 'text' : 'password'}
                                 value={adminKey}
                                 onChange={(event) => setAdminKey(event.target.value)}
-                                autoComplete="off"
-                                placeholder="Enter your System Admin key"
+                                placeholder="Enter SUPER_ADMIN_BOOTSTRAP_SECRET"
                                 required
                             />
                         </div>
                         <p className="auth-admin-note">
-                            System Admins have global control. Workspace Admin access is assigned separately and does not require this key.
+                            Restricted to the configured <code>SUPER_ADMIN_EMAIL</code> for initial Platform Super Admin bootstrap.
                         </p>
                     </div>
-                ) : (
-                    <fieldset className="auth-role-fieldset">
-                        <legend>Choose your workspace role</legend>
-                        <div className="auth-role-grid">
-                            {WORKSPACE_ROLES.map((role) => (
-                                <button
-                                    key={role.key}
-                                    className={`auth-role-card${selectedRole === role.key ? ' is-selected' : ''}`}
-                                    type="button"
-                                    aria-pressed={selectedRole === role.key}
-                                    onClick={() => setSelectedRole(role.key)}
-                                >
-                                    <span className="auth-role-mark">{role.mark}</span>
-                                    <span className="auth-role-title">{role.title}</span>
-                                    <span className="auth-role-description">{role.description}</span>
-                                </button>
-                            ))}
-                        </div>
-                        <p className="auth-role-note">
-                            Workspace Admin access is assigned within a workspace. It is separate from global System Admin access.
-                        </p>
-                    </fieldset>
                 )}
-
-                <div className={`auth-bootstrap${isSystemAdminSignup ? ' is-active' : ''}`}>
-                    <div>
-                        <strong>Setting up the first System Admin?</strong>
-                        <p>This restricted account type is separate from workspace roles.</p>
-                    </div>
-                    <button
-                        className="auth-text-button"
-                        type="button"
-                        aria-expanded={isSystemAdminSignup}
-                        onClick={() => {
-                            setIsSystemAdminSignup((enabled) => !enabled)
-                            setError('')
-                        }}
-                    >
-                        {isSystemAdminSignup ? 'Use workspace role' : 'Set up System Admin'}
-                    </button>
-                </div>
-
-                <label className="auth-field" htmlFor="register-workspace">
-                    Workspace name <span className="auth-muted">(optional)</span>
-                    <input
-                        id="register-workspace"
-                        className="auth-control"
-                        name="organization"
-                        type="text"
-                        value={workspaceName}
-                        onChange={(event) => setWorkspaceName(event.target.value)}
-                        placeholder={name ? `${name}'s workspace` : 'Your team workspace'}
-                    />
-                </label>
 
                 {error && <div className="auth-alert" role="alert">{error}</div>}
 
-                <button
-                    className="auth-submit"
-                    type="submit"
-                    disabled={isSubmitting || !isEmailVerified}
-                >
-                    {isSubmitting ? 'Creating account...' : 'Create account'}
+                <button className="auth-submit" type="submit" disabled={isSubmitting || !isEmailVerified}>
+                    {isSubmitting
+                        ? 'Creating account...'
+                        : isSuperAdminSignup
+                            ? 'Bootstrap Platform Super Admin'
+                            : 'Create workspace account'}
                     {!isSubmitting && <span aria-hidden="true">→</span>}
                 </button>
-                {!isEmailVerified && (
-                    <p className="auth-submit-hint">Verify your email to enable account creation.</p>
-                )}
             </form>
 
             <p className="auth-switch">
