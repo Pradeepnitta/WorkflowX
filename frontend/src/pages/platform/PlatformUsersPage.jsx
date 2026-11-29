@@ -1,0 +1,221 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import {
+    createSystemAdminUser,
+    getSystemAdminUsers,
+    updateSystemAdminUser,
+} from '../../services/systemAdminService.js'
+import {
+    ConfirmationModal,
+    EmptyState,
+    LoadingSkeleton,
+    PageHeader,
+    Pagination,
+    StatusBadge,
+} from '../../components/platform/PlatformUIComponents.jsx'
+
+export default function PlatformUsersPage() {
+    const { userId } = useParams()
+    const [users, setUsers] = useState([])
+    const [total, setTotal] = useState(0)
+    const [offset, setOffset] = useState(0)
+    const [search, setSearch] = useState('')
+    const [role, setRole] = useState('')
+    const [accountStatus, setAccountStatus] = useState('')
+    const [loading, setLoading] = useState(true)
+    const [error, setError] = useState('')
+    const [success, setSuccess] = useState('')
+    const [confirmUser, setConfirmUser] = useState(null)
+    const [busy, setBusy] = useState(false)
+    const [showCreate, setShowCreate] = useState(false)
+    const [newUser, setNewUser] = useState({ name: '', email: '', password: '', systemRole: 'USER', accountStatus: 'ACTIVE' })
+
+    const limit = 25
+
+    const loadUsers = useCallback(async (nextOffset = 0) => {
+        setLoading(true)
+        setError('')
+        try {
+            const res = await getSystemAdminUsers({
+                search: search.trim(),
+                role,
+                accountStatus,
+                limit,
+                offset: nextOffset,
+            })
+            setUsers(res?.users || [])
+            setTotal(Number(res?.total || 0))
+            setOffset(nextOffset)
+        } catch (err) {
+            setError(err?.message || 'Unable to load platform users.')
+        } finally {
+            setLoading(false)
+        }
+    }, [accountStatus, role, search])
+
+    useEffect(() => {
+        const timer = window.setTimeout(() => { void loadUsers(0) }, 0)
+        return () => window.clearTimeout(timer)
+    }, [loadUsers])
+
+    async function handleConfirmToggle() {
+        if (!confirmUser) return
+        setBusy(true)
+        setError('')
+        try {
+            const nextStatus = confirmUser.accountStatus === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE'
+            const updated = await updateSystemAdminUser(confirmUser.id, { accountStatus: nextStatus })
+            setUsers((curr) => curr.map((u) => (u.id === confirmUser.id ? { ...u, ...updated } : u)))
+            setSuccess(`Updated account status for ${confirmUser.email} to ${nextStatus}.`)
+            setConfirmUser(null)
+        } catch (err) {
+            setError(err?.message || 'Unable to update user status.')
+        } finally {
+            setBusy(false)
+        }
+    }
+
+    async function handleCreateUser(event) {
+        event.preventDefault()
+        setBusy(true)
+        setError('')
+        setSuccess('')
+        try {
+            const created = await createSystemAdminUser(newUser)
+            setShowCreate(false)
+            setNewUser({ name: '', email: '', password: '', systemRole: 'USER', accountStatus: 'ACTIVE' })
+            setSuccess(`Created account for ${created.email}.`)
+            await loadUsers(0)
+        } catch (err) {
+            setError(err?.message || 'Unable to create user.')
+        } finally {
+            setBusy(false)
+        }
+    }
+
+    const selectedUser = userId ? users.find((u) => u.id === userId) : null
+
+    return (
+        <>
+            <PageHeader
+                title={selectedUser ? selectedUser.name : 'Platform Users'}
+                subtitle={selectedUser ? `${selectedUser.email} · ${selectedUser.systemRole}` : 'Global directory across all organizations with status governance.'}
+                actions={
+                    selectedUser
+                        ? <Link to="/platform/users" className="psa-btn psa-btn-secondary">Back to Users</Link>
+                        : <button type="button" className="psa-btn psa-btn-primary" onClick={() => setShowCreate((v) => !v)}>{showCreate ? 'Close Form' : '+ Create User'}</button>
+                }
+            />
+
+            {error && <div className="psa-alert error">{error}</div>}
+            {success && <div className="psa-alert success">{success}</div>}
+
+            {showCreate && !selectedUser && (
+                <form className="psa-card" onSubmit={handleCreateUser} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                    <div className="psa-form-grid">
+                        <label className="psa-field">Name *<input className="psa-input" required value={newUser.name} onChange={(e) => setNewUser((u) => ({ ...u, name: e.target.value }))} /></label>
+                        <label className="psa-field">Email *<input className="psa-input" type="email" required value={newUser.email} onChange={(e) => setNewUser((u) => ({ ...u, email: e.target.value }))} /></label>
+                        <label className="psa-field">Password *<input className="psa-input" type="password" minLength={8} required value={newUser.password} onChange={(e) => setNewUser((u) => ({ ...u, password: e.target.value }))} /></label>
+                        <label className="psa-field">System Role
+                            <select className="psa-select" value={newUser.systemRole} onChange={(e) => setNewUser((u) => ({ ...u, systemRole: e.target.value }))}>
+                                <option value="USER">USER</option>
+                                <option value="ADMIN">ADMIN</option>
+                            </select>
+                        </label>
+                    </div>
+                    <div><button type="submit" className="psa-btn psa-btn-primary" disabled={busy}>Create User</button></div>
+                </form>
+            )}
+
+            {selectedUser ? (
+                <section className="psa-card">
+                    <div className="psa-stats-grid">
+                        <div className="psa-stat-card"><span className="psa-stat-label">System Role</span><strong>{selectedUser.systemRole}</strong></div>
+                        <div className="psa-stat-card"><span className="psa-stat-label">Account Status</span><StatusBadge status={selectedUser.accountStatus} /></div>
+                        <div className="psa-stat-card"><span className="psa-stat-label">Joined</span><strong>{new Date(selectedUser.createdAt).toLocaleDateString()}</strong></div>
+                        <div className="psa-stat-card"><span className="psa-stat-label">Last Active</span><strong>{selectedUser.lastActiveAt ? new Date(selectedUser.lastActiveAt).toLocaleString() : 'Never'}</strong></div>
+                    </div>
+                </section>
+            ) : (
+                <section className="psa-card">
+                    <form className="psa-filter-bar" onSubmit={(e) => { e.preventDefault(); loadUsers(0) }}>
+                        <input className="psa-input" type="search" placeholder="Search name, email, or organization..." value={search} onChange={(e) => setSearch(e.target.value)} style={{ flex: 1, minWidth: 200 }} />
+                        <select className="psa-select" value={role} onChange={(e) => setRole(e.target.value)}>
+                            <option value="">All Roles</option>
+                            <option value="ADMIN">Org Admin</option>
+                            <option value="MANAGER">Manager</option>
+                            <option value="MEMBER">Developer</option>
+                        </select>
+                        <select className="psa-select" value={accountStatus} onChange={(e) => setAccountStatus(e.target.value)}>
+                            <option value="">All Statuses</option>
+                            <option value="ACTIVE">Active</option>
+                            <option value="SUSPENDED">Suspended</option>
+                            <option value="INACTIVE">Inactive</option>
+                        </select>
+                        <button type="submit" className="psa-btn psa-btn-secondary">Apply</button>
+                    </form>
+
+                    {loading ? <LoadingSkeleton rows={5} /> : users.length === 0 ? (
+                        <EmptyState title="No users found" description="Try adjusting your search or role filters." />
+                    ) : (
+                        <>
+                            <div className="psa-table-wrap">
+                                <table className="psa-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Name</th>
+                                            <th>Email</th>
+                                            <th>Role</th>
+                                            <th>Organizations</th>
+                                            <th>Status</th>
+                                            <th>Registered</th>
+                                            <th>Last Active</th>
+                                            <th>Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {users.map((u) => (
+                                            <tr key={u.id}>
+                                                <td><strong>{u.name}</strong></td>
+                                                <td>{u.email}</td>
+                                                <td>{u.systemRole}</td>
+                                                <td>{u.organizationCount ?? u.organizations?.length ?? 0}</td>
+                                                <td><StatusBadge status={u.accountStatus || 'ACTIVE'} /></td>
+                                                <td>{new Date(u.createdAt).toLocaleDateString()}</td>
+                                                <td>{u.lastActiveAt ? new Date(u.lastActiveAt).toLocaleDateString() : 'Never'}</td>
+                                                <td>
+                                                    <div className="psa-actions-row">
+                                                        <Link to={`/platform/users/${u.id}`} className="psa-btn psa-btn-secondary">Details</Link>
+                                                        <button
+                                                            type="button"
+                                                            className={`psa-btn ${u.accountStatus === 'ACTIVE' ? 'psa-btn-danger' : 'psa-btn-primary'}`}
+                                                            onClick={() => setConfirmUser(u)}
+                                                        >
+                                                            {u.accountStatus === 'ACTIVE' ? 'Suspend' : 'Reactivate'}
+                                                        </button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                            <Pagination total={total} limit={limit} offset={offset} onPageChange={(o) => loadUsers(o)} />
+                        </>
+                    )}
+                </section>
+            )}
+
+            <ConfirmationModal
+                open={Boolean(confirmUser)}
+                title={confirmUser?.accountStatus === 'ACTIVE' ? 'Suspend User Account' : 'Reactivate User Account'}
+                message={`Are you sure you want to ${confirmUser?.accountStatus === 'ACTIVE' ? 'suspend' : 'reactivate'} ${confirmUser?.email}?`}
+                confirmLabel={confirmUser?.accountStatus === 'ACTIVE' ? 'Suspend' : 'Reactivate'}
+                danger={confirmUser?.accountStatus === 'ACTIVE'}
+                busy={busy}
+                onConfirm={handleConfirmToggle}
+                onCancel={() => setConfirmUser(null)}
+            />
+        </>
+    )
+}

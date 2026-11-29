@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes, useOutletContext } from 'react-router-dom'
 import AppLayout from './layouts/AppLayout.jsx'
+import SuperAdminLayout from './layouts/SuperAdminLayout.jsx'
 import { ProtectedRoute, PublicRoute } from './routes/ProtectedRoute.jsx'
 import DashboardOverviewPage from './pages/DashboardOverviewPage.jsx'
 import LoginPage from './pages/LoginPage.jsx'
@@ -18,7 +19,16 @@ import SettingsPage from './pages/SettingsPage.jsx'
 import AdminPage from './pages/AdminPage.jsx'
 import AdminOverviewPage from './pages/AdminOverviewPage.jsx'
 import AdminTasksPage from './pages/AdminTasksPage.jsx'
-import SystemAdminPage from './pages/SystemAdminPage.jsx'
+import PlatformDashboardPage from './pages/platform/PlatformDashboardPage.jsx'
+import PlatformOrganizationsPage from './pages/platform/PlatformOrganizationsPage.jsx'
+import PlatformAdminRequestsPage from './pages/platform/PlatformAdminRequestsPage.jsx'
+import PlatformUsersPage from './pages/platform/PlatformUsersPage.jsx'
+import PlatformAnalyticsPage from './pages/platform/PlatformAnalyticsPage.jsx'
+import PlatformReportsPage from './pages/platform/PlatformReportsPage.jsx'
+import PlatformAuditLogsPage from './pages/platform/PlatformAuditLogsPage.jsx'
+import PlatformSettingsPage from './pages/platform/PlatformSettingsPage.jsx'
+import PlatformNotificationsPage from './pages/platform/PlatformNotificationsPage.jsx'
+import PlatformProfilePage from './pages/platform/PlatformProfilePage.jsx'
 import ManagerDashboardPage from './pages/ManagerDashboardPage.jsx'
 import DeveloperDashboardPage from './pages/DeveloperDashboardPage.jsx'
 import NotFoundPage from './pages/NotFoundPage.jsx'
@@ -99,24 +109,6 @@ function AdminRoute({ children }) {
     const role = String(organization?.role || '').toUpperCase()
     const isSystemAdmin = user?.systemRole === 'ADMIN' && user?.accountStatus === 'ACTIVE'
     if (role !== 'ADMIN' && !isSystemAdmin) {
-        if (role === 'MANAGER') return <Navigate to="/manager" replace />
-        if (role === 'MEMBER') return <Navigate to="/developer" replace />
-        return <Navigate to="/" replace />
-    }
-
-    return children
-}
-
-function SystemAdminRoute({ children }) {
-    const { user, organization, organizationLoaded } = useOutletContext()
-
-    if (!organizationLoaded) {
-        return <main className="feature-page"><p className="loading-state">Loading your workspace…</p></main>
-    }
-
-    const isSystemAdmin = user?.systemRole === 'ADMIN' && user?.accountStatus === 'ACTIVE'
-    if (!isSystemAdmin) {
-        const role = String(organization?.role || '').toUpperCase()
         if (role === 'MANAGER') return <Navigate to="/manager" replace />
         if (role === 'MEMBER') return <Navigate to="/developer" replace />
         return <Navigate to="/" replace />
@@ -210,18 +202,31 @@ function App() {
                     <Route path="/org/teams" element={<AdminRoute><AdminPage key="teams" initialTab="teams" /></AdminRoute>} />
                     <Route path="/org/tasks" element={<AdminRoute><AdminTasksPage /></AdminRoute>} />
                     <Route path="/org/settings" element={<AdminRoute><AdminPage key="settings" initialTab="settings" /></AdminRoute>} />
-                    <Route path="/system-admin" element={<SystemAdminRoute><SystemAdminPage /></SystemAdminRoute>} />
-                    <Route path="/platform/dashboard" element={<SystemAdminRoute><SystemAdminPage key="dashboard" initialTab="dashboard" /></SystemAdminRoute>} />
-                    <Route path="/platform/organizations" element={<SystemAdminRoute><SystemAdminPage key="organizations" initialTab="organizations" /></SystemAdminRoute>} />
-                    <Route path="/platform/users" element={<SystemAdminRoute><SystemAdminPage key="users" initialTab="users" /></SystemAdminRoute>} />
-                    <Route path="/platform/analytics" element={<SystemAdminRoute><SystemAdminPage key="analytics" initialTab="analytics" /></SystemAdminRoute>} />
-                    <Route path="/platform/activity-logs" element={<SystemAdminRoute><SystemAdminPage key="audit" initialTab="audit" /></SystemAdminRoute>} />
-                    <Route path="/platform/settings" element={<SystemAdminRoute><SystemAdminPage key="settings" initialTab="settings" /></SystemAdminRoute>} />
                     <Route path="/analytics" element={<DeveloperWorkspaceRoute view="performance" fallback={<AnalyticsPage />} />} />
                         <Route path="/notifications" element={<InboxPage />} />
                         <Route path="/search" element={<SearchPage />} />
                         <Route path="/profile" element={<ProfilePage />} />
                         <Route path="/settings" element={<SettingsPage />} />
+                    </Route>
+
+                    <Route element={<SuperAdminLayout />}>
+                        <Route path="/system-admin" element={<PlatformDashboardPage />} />
+                        <Route path="/platform/dashboard" element={<PlatformDashboardPage />} />
+                        <Route path="/platform/organizations" element={<PlatformOrganizationsPage key="orgs-list" mode="list" />} />
+                        <Route path="/platform/organizations/create" element={<PlatformOrganizationsPage key="orgs-create" mode="create" />} />
+                        <Route path="/platform/organizations/:organizationId" element={<PlatformOrganizationsPage key="orgs-details" mode="details" />} />
+                        <Route path="/platform/organizations/:organizationId/edit" element={<PlatformOrganizationsPage key="orgs-edit" mode="edit" />} />
+                        <Route path="/platform/admin-requests" element={<PlatformAdminRequestsPage />} />
+                        <Route path="/platform/admin-requests/:requestId" element={<PlatformAdminRequestsPage />} />
+                        <Route path="/platform/users" element={<PlatformUsersPage />} />
+                        <Route path="/platform/users/:userId" element={<PlatformUsersPage />} />
+                        <Route path="/platform/analytics" element={<PlatformAnalyticsPage />} />
+                        <Route path="/platform/reports" element={<PlatformReportsPage />} />
+                        <Route path="/platform/audit-logs" element={<PlatformAuditLogsPage />} />
+                        <Route path="/platform/activity-logs" element={<PlatformAuditLogsPage />} />
+                        <Route path="/platform/settings" element={<PlatformSettingsPage />} />
+                        <Route path="/platform/notifications" element={<PlatformNotificationsPage />} />
+                        <Route path="/platform/profile" element={<PlatformProfilePage />} />
                     </Route>
                 </Route>
 
