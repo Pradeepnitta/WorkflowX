@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
+    approveOrgAdminRequest,
     createSystemAdminOrganization,
     createSystemAdminUser,
+    getOrgAdminRequests,
     getPlatformSettings,
     getSystemAdminAuditLogs,
     getSystemAdminOrganizationDetails,
@@ -9,6 +11,8 @@ import {
     getSystemAdminOverview,
     getSystemAdminUsers,
     inviteOrganizationAdmin,
+    rejectOrgAdminRequest,
+    requestMoreInfoOrgAdminRequest,
     resendOrganizationAdminInvitation,
     revokeOrganizationAdminInvitation,
     updatePlatformSettings,
@@ -110,6 +114,17 @@ export default function SystemAdminPage({ initialTab = 'dashboard' }) {
     const [error, setError] = useState('')
     const [success, setSuccess] = useState('')
 
+    // Organization Admin Requests state
+    const [adminRequests, setAdminRequests] = useState([])
+    const [requestStatusFilter, setRequestStatusFilter] = useState('PENDING')
+    const [requestSearch, setRequestSearch] = useState('')
+    const [selectedRequest, setSelectedRequest] = useState(null)
+    const [requestModalAction, setRequestModalAction] = useState('') // 'details' | 'approve' | 'reject' | 'info'
+    const [approveOrgId, setApproveOrgId] = useState('')
+    const [rejectReason, setRejectReason] = useState('')
+    const [infoNote, setInfoNote] = useState('')
+    const [busyRequestId, setBusyRequestId] = useState('')
+
     const loadOverviewAndAudit = useCallback(async (nextAuditOffset = auditOffset) => {
         const [nextOverview, auditResult] = await Promise.all([
             getSystemAdminOverview(),
@@ -137,6 +152,16 @@ export default function SystemAdminPage({ initialTab = 'dashboard' }) {
         setOrganizations(result?.organizations || [])
     }, [orgSearch, orgSort, orgStatusFilter])
 
+    const loadAdminRequests = useCallback(async () => {
+        const result = await getOrgAdminRequests({
+            status: requestStatusFilter,
+            search: requestSearch.trim(),
+            limit: 50,
+            offset: 0,
+        })
+        setAdminRequests(result?.items || [])
+    }, [requestSearch, requestStatusFilter])
+
     const loadUsers = useCallback(async (nextOffset = 0) => {
         setUsersLoading(true)
         try {
@@ -162,9 +187,10 @@ export default function SystemAdminPage({ initialTab = 'dashboard' }) {
             getSystemAdminAuditLogs({ limit: 15, offset: 0 }),
             getSystemAdminUsers({ limit: pageSize, offset: 0 }),
             getSystemAdminOrganizations({ limit: 50, offset: 0 }),
+            getOrgAdminRequests({ status: 'PENDING', limit: 50, offset: 0 }).catch(() => ({ items: [] })),
             getPlatformSettings().catch(() => null),
         ])
-            .then(([nextOverview, auditResult, usersResult, orgsResult, settingsResult]) => {
+            .then(([nextOverview, auditResult, usersResult, orgsResult, requestsResult, settingsResult]) => {
                 if (!current) return
                 setOverview(nextOverview)
                 setAuditLogs(auditResult?.logs || [])
@@ -172,6 +198,7 @@ export default function SystemAdminPage({ initialTab = 'dashboard' }) {
                 setUsers(usersResult?.users || [])
                 setTotalUsers(Number(usersResult?.total || 0))
                 setOrganizations(orgsResult?.organizations || [])
+                setAdminRequests(requestsResult?.items || [])
                 if (settingsResult) setPlatformSettings(settingsResult)
             })
             .catch((requestError) => {
@@ -282,6 +309,76 @@ export default function SystemAdminPage({ initialTab = 'dashboard' }) {
             setError(getErrorMessage(err))
         } finally {
             setBusyInviteId('')
+        }
+    }
+
+    function openRequestModal(req, action) {
+        setSelectedRequest(req)
+        setRequestModalAction(action)
+        setApproveOrgId(req.organizationId || '')
+        setRejectReason('')
+        setInfoNote('')
+        setError('')
+    }
+
+    async function handleApproveRequest(event) {
+        event.preventDefault()
+        if (!selectedRequest || busyRequestId) return
+        setBusyRequestId(selectedRequest.id)
+        setError('')
+        setSuccess('')
+        try {
+            const res = await approveOrgAdminRequest(selectedRequest.id, { organizationId: approveOrgId })
+            setSelectedRequest(null)
+            setRequestModalAction('')
+            await Promise.all([loadAdminRequests(), loadOrganizations(), loadOverviewAndAudit(0)])
+            setSuccess(
+                res?.invitation?.deliveryStatus === 'FAILED'
+                    ? `Approved ${selectedRequest.email}, but activation email failed (${res.invitation.deliveryError || 'SMTP error'}).`
+                    : `Approved ${selectedRequest.email} and sent activation link.`
+            )
+        } catch (err) {
+            setError(getErrorMessage(err))
+        } finally {
+            setBusyRequestId('')
+        }
+    }
+
+    async function handleRejectRequest(event) {
+        event.preventDefault()
+        if (!selectedRequest || busyRequestId) return
+        setBusyRequestId(selectedRequest.id)
+        setError('')
+        setSuccess('')
+        try {
+            await rejectOrgAdminRequest(selectedRequest.id, { reason: rejectReason })
+            setSelectedRequest(null)
+            setRequestModalAction('')
+            await Promise.all([loadAdminRequests(), loadOverviewAndAudit(0)])
+            setSuccess(`Rejected Organization Admin request for ${selectedRequest.email}.`)
+        } catch (err) {
+            setError(getErrorMessage(err))
+        } finally {
+            setBusyRequestId('')
+        }
+    }
+
+    async function handleRequestMoreInfo(event) {
+        event.preventDefault()
+        if (!selectedRequest || busyRequestId) return
+        setBusyRequestId(selectedRequest.id)
+        setError('')
+        setSuccess('')
+        try {
+            await requestMoreInfoOrgAdminRequest(selectedRequest.id, { note: infoNote })
+            setSelectedRequest(null)
+            setRequestModalAction('')
+            await Promise.all([loadAdminRequests(), loadOverviewAndAudit(0)])
+            setSuccess(`Sent information request to ${selectedRequest.email}.`)
+        } catch (err) {
+            setError(getErrorMessage(err))
+        } finally {
+            setBusyRequestId('')
         }
     }
 
@@ -436,6 +533,7 @@ export default function SystemAdminPage({ initialTab = 'dashboard' }) {
                 {[
                     { id: 'dashboard', label: 'Platform Dashboard' },
                     { id: 'organizations', label: `Organizations (${organizations.length})` },
+                    { id: 'requests', label: `Organization Admin Requests (${adminRequests.filter((r) => r.status === 'PENDING').length})` },
                     { id: 'users', label: `Platform Users (${totalUsers})` },
                     { id: 'audit', label: `Audit Logs (${auditTotal})` },
                     { id: 'settings', label: 'Platform Settings' },
@@ -811,6 +909,192 @@ export default function SystemAdminPage({ initialTab = 'dashboard' }) {
                                     <label style={{ gridColumn: '1 / -1' }}>Description<input value={orgEditForm.description} onChange={(e) => setOrgEditForm((f) => ({ ...f, description: e.target.value }))} /></label>
                                     <div style={{ gridColumn: '1 / -1' }}>
                                         <button type="submit" className="primary-button" disabled={savingOrgEdit}>{savingOrgEdit ? 'Saving...' : 'Save Organization'}</button>
+                                    </div>
+                                </form>
+                            )}
+                        </div>
+                    )}
+                </section>
+            )}
+
+            {/* Tab: Organization Admin Requests */}
+            {activeTab === 'requests' && (
+                <section className="panel system-admin-section">
+                    <div className="panel-heading">
+                        <div>
+                            <h2>Organization Admin Requests</h2>
+                            <p>Review uninvited Organization Admin access requests, verify organizations, and approve or reject applicants.</p>
+                        </div>
+                        <button type="button" className="secondary-button" onClick={() => loadAdminRequests().catch((err) => setError(getErrorMessage(err)))}>
+                            Refresh Requests
+                        </button>
+                    </div>
+
+                    <form className="system-admin-filters" onSubmit={(e) => { e.preventDefault(); loadAdminRequests().catch((err) => setError(getErrorMessage(err))) }}>
+                        <input type="search" placeholder="Search applicant, email, or organization..." value={requestSearch} onChange={(e) => setRequestSearch(e.target.value)} />
+                        <select value={requestStatusFilter} onChange={(e) => setRequestStatusFilter(e.target.value)}>
+                            <option value="">All Statuses</option>
+                            <option value="PENDING">Pending</option>
+                            <option value="APPROVED">Approved</option>
+                            <option value="REJECTED">Rejected</option>
+                            <option value="EXPIRED">Expired</option>
+                        </select>
+                        <button type="submit" className="secondary-button">Apply</button>
+                    </form>
+
+                    <div className="system-admin-table-wrap">
+                        <table className="system-admin-table">
+                            <thead>
+                                <tr>
+                                    <th>Applicant</th>
+                                    <th>Email</th>
+                                    <th>Organization</th>
+                                    <th>Request Date</th>
+                                    <th>Verification</th>
+                                    <th>Approval Status</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {adminRequests.length === 0 ? (
+                                    <tr><td colSpan={7}>No Organization Admin requests matching current filters.</td></tr>
+                                ) : adminRequests.map((req) => (
+                                    <tr key={req.id}>
+                                        <td><strong>{req.applicantName}</strong></td>
+                                        <td>{req.email}</td>
+                                        <td>
+                                            <div>{req.resolvedOrganizationName || req.organizationName}</div>
+                                            {req.organizationSlug && <small style={{ color: '#64748b' }}>{req.organizationSlug}</small>}
+                                        </td>
+                                        <td>{formatDate(req.createdAt)}</td>
+                                        <td>
+                                            <span className={`system-admin-pill ${req.emailVerified ? 'active' : 'pending'}`}>
+                                                {req.emailVerified ? 'Verified' : 'Unverified'}
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <span className={`system-admin-pill ${String(req.status || 'PENDING').toLowerCase()}`}>
+                                                {req.status}
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                                                <button type="button" className="secondary-button" onClick={() => openRequestModal(req, 'details')}>
+                                                    View Details
+                                                </button>
+                                                {req.status === 'PENDING' && (
+                                                    <>
+                                                        <button type="button" className="primary-button" onClick={() => openRequestModal(req, 'approve')}>
+                                                            Approve
+                                                        </button>
+                                                        <button type="button" className="secondary-button" onClick={() => openRequestModal(req, 'reject')}>
+                                                            Reject
+                                                        </button>
+                                                        <button type="button" className="secondary-button" onClick={() => openRequestModal(req, 'info')}>
+                                                            Request Info
+                                                        </button>
+                                                    </>
+                                                )}
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    {selectedRequest && (
+                        <div style={{ marginTop: 18, padding: 18, borderRadius: 12, border: '1px solid #cbd5e1', background: '#f8fafc' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                                <h3 style={{ margin: 0 }}>
+                                    {requestModalAction === 'approve'
+                                        ? 'Confirm Approval & Send Activation Link'
+                                        : requestModalAction === 'reject'
+                                            ? 'Reject Organization Admin Request'
+                                            : requestModalAction === 'info'
+                                                ? 'Request More Information'
+                                                : 'Organization Admin Request Details'}
+                                </h3>
+                                <button type="button" className="secondary-button" onClick={() => { setSelectedRequest(null); setRequestModalAction('') }}>
+                                    Close
+                                </button>
+                            </div>
+
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10, marginBottom: 12, fontSize: 13 }}>
+                                <div><strong>Applicant:</strong> {selectedRequest.applicantName}</div>
+                                <div><strong>Email:</strong> {selectedRequest.email} ({selectedRequest.emailVerified ? 'Verified' : 'Unverified'})</div>
+                                <div><strong>Requested Org:</strong> {selectedRequest.organizationName}</div>
+                                <div><strong>Status:</strong> {selectedRequest.status}</div>
+                            </div>
+                            <p style={{ fontSize: 13, margin: '0 0 12px', padding: 10, background: '#fff', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+                                <strong>Reason:</strong> {selectedRequest.reason}
+                            </p>
+                            {selectedRequest.rejectionReason && (
+                                <p style={{ fontSize: 13, color: '#b91c1c', margin: '0 0 12px' }}>
+                                    <strong>Rejection Reason:</strong> {selectedRequest.rejectionReason}
+                                </p>
+                            )}
+                            {selectedRequest.infoRequestNote && (
+                                <p style={{ fontSize: 13, color: '#1e40af', margin: '0 0 12px' }}>
+                                    <strong>Info Request Note:</strong> {selectedRequest.infoRequestNote}
+                                </p>
+                            )}
+
+                            {requestModalAction === 'approve' && (
+                                <form onSubmit={handleApproveRequest} style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                                    <label style={{ flex: 1, minWidth: 240 }}>
+                                        Associate Active Organization *
+                                        <select required value={approveOrgId} onChange={(e) => setApproveOrgId(e.target.value)}>
+                                            <option value="">Select an active organization...</option>
+                                            {organizations.filter((o) => (o.status || 'ACTIVE') === 'ACTIVE').map((org) => (
+                                                <option key={org.id} value={org.id}>
+                                                    {org.name} ({org.slug || org.id.slice(0, 8)})
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </label>
+                                    <button type="submit" className="primary-button" disabled={busyRequestId === selectedRequest.id}>
+                                        {busyRequestId === selectedRequest.id ? 'Approving...' : 'Confirm Approval & Email Activation Link'}
+                                    </button>
+                                </form>
+                            )}
+
+                            {requestModalAction === 'reject' && (
+                                <form onSubmit={handleRejectRequest} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                                    <label>
+                                        Rejection Reason *
+                                        <textarea
+                                            required
+                                            minLength={5}
+                                            value={rejectReason}
+                                            onChange={(e) => setRejectReason(e.target.value)}
+                                            placeholder="Provide a clear reason for rejecting this request..."
+                                        />
+                                    </label>
+                                    <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                                        <button type="submit" className="primary-button" disabled={busyRequestId === selectedRequest.id}>
+                                            {busyRequestId === selectedRequest.id ? 'Rejecting...' : 'Confirm Rejection'}
+                                        </button>
+                                    </div>
+                                </form>
+                            )}
+
+                            {requestModalAction === 'info' && (
+                                <form onSubmit={handleRequestMoreInfo} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                                    <label>
+                                        Information Needed *
+                                        <textarea
+                                            required
+                                            minLength={5}
+                                            value={infoNote}
+                                            onChange={(e) => setInfoNote(e.target.value)}
+                                            placeholder="Specify what additional verification or details you need from the applicant..."
+                                        />
+                                    </label>
+                                    <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                                        <button type="submit" className="primary-button" disabled={busyRequestId === selectedRequest.id}>
+                                            {busyRequestId === selectedRequest.id ? 'Sending...' : 'Send Information Request'}
+                                        </button>
                                     </div>
                                 </form>
                             )}

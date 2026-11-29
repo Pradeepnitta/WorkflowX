@@ -3,6 +3,7 @@ import { createAccessToken } from '../utils/token.js'
 import { createRefreshToken, hashRefreshToken } from '../utils/refreshToken.js'
 import { verifyOrgAdminInvitationToken } from '../utils/orgAdminInvite.js'
 import * as orgAdminInvitationRepository from '../repositories/orgAdminInvitationRepository.js'
+import * as orgAdminRequestRepository from '../repositories/orgAdminRequestRepository.js'
 import { query } from '../config/db.js'
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -154,6 +155,86 @@ export function createAuthService(userRepository, refreshTokenRepository, otpSer
                 await userRepository.updateLastActive(user.id)
             }
             return createSession(user)
+        },
+
+        async submitOrgAdminAccessRequest(input = {}) {
+            const applicantName = typeof input.applicantName === 'string' ? input.applicantName.trim() : ''
+            const email = normalizeEmail(input.email)
+            const organizationName = typeof input.organizationName === 'string' ? input.organizationName.trim() : ''
+            const organizationIdentifier = typeof input.organizationIdentifier === 'string'
+                ? input.organizationIdentifier.trim()
+                : ''
+            const reason = typeof input.reason === 'string' ? input.reason.trim() : ''
+
+            if (applicantName.length < 2) throw serviceError('Full name must be at least 2 characters', 400)
+            if (!emailPattern.test(email)) throw serviceError('A valid email address is required', 400)
+            if (organizationName.length < 2) throw serviceError('Organization name must be at least 2 characters', 400)
+            if (reason.length < 10) throw serviceError('Please provide a clear reason (at least 10 characters)', 400)
+
+            let emailVerified = false
+            if (otpService) {
+                if (input.otp) {
+                    await otpService.verifyOtp({ email, otp: input.otp })
+                    emailVerified = true
+                } else if (input.verificationToken && otpService.isEmailVerified(email, input.verificationToken)) {
+                    emailVerified = true
+                } else {
+                    throw serviceError('Please verify your email address with the 6-digit OTP code before submitting your request.', 400)
+                }
+            }
+
+            const matchedOrg = organizationIdentifier
+                ? await orgAdminRequestRepository.findOrganizationByIdentifier(organizationIdentifier)
+                : null
+
+            const duplicate = await orgAdminRequestRepository.findPendingDuplicate({
+                email,
+                organizationName: matchedOrg?.name || organizationName,
+                organizationId: matchedOrg?.id || null,
+            })
+            if (duplicate) {
+                throw serviceError('A pending Organization Admin access request already exists for this email and organization.', 409)
+            }
+
+            const created = await orgAdminRequestRepository.createAccessRequest({
+                applicantName,
+                email,
+                organizationId: matchedOrg?.id || null,
+                organizationSlug: organizationIdentifier || matchedOrg?.slug || null,
+                organizationName: matchedOrg?.name || organizationName,
+                reason,
+                emailVerified,
+            })
+
+            if (otpService && emailVerified) {
+                otpService.consumeVerification(email)
+            }
+
+            return created
+        },
+
+        async getOrgAdminAccessRequestStatus({ email, requestId } = {}) {
+            const normalized = normalizeEmail(email)
+            if (!emailPattern.test(normalized)) throw serviceError('A valid email address is required', 400)
+            const record = await orgAdminRequestRepository.findRequestStatusForApplicant({
+                email: normalized,
+                requestId: requestId || null,
+            })
+            if (!record) {
+                throw serviceError('No Organization Admin access request found for that email', 404)
+            }
+            return {
+                id: record.id,
+                applicantName: record.applicantName,
+                email: record.email,
+                organizationName: record.resolvedOrganizationName || record.organizationName,
+                status: record.status,
+                emailVerified: record.emailVerified,
+                rejectionReason: record.rejectionReason,
+                infoRequestNote: record.infoRequestNote,
+                createdAt: record.createdAt,
+                reviewedAt: record.reviewedAt,
+            }
         },
 
         async verifyOrgAdminInvite(token) {

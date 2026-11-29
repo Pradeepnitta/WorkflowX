@@ -31,6 +31,20 @@ export function createAuthController({ authService, sendJson, readBody }) {
             sendJson(response, 201, { data: result })
         },
 
+        async requestOrgAdminAccess(request, response) {
+            const input = await readBody(request)
+            const result = await authService.submitOrgAdminAccessRequest(input)
+            sendJson(response, 201, { data: result })
+        },
+
+        async getOrgAdminRequestStatus(request, response) {
+            const url = new URL(request.url, 'http://localhost')
+            const email = url.searchParams.get('email') || ''
+            const requestId = url.searchParams.get('requestId') || ''
+            const result = await authService.getOrgAdminAccessRequestStatus({ email, requestId })
+            sendJson(response, 200, { data: result })
+        },
+
         async login(request, response) {
             const input = await readBody(request)
             const result = await authService.login(input)

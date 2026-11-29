@@ -66,6 +66,26 @@ export function registerAdminRoutes({ router, adminController }) {
         await adminController.revokeOrgAdminInvitation(req, res, user, req.params.invitationId)
     })
 
+    router.get('/api/platform/organization-admin-requests', async (req, res) => {
+        const user = authenticateRequest(req)
+        await adminController.listOrgAdminRequests(req, res, user)
+    })
+
+    router.post('/api/platform/organization-admin-requests/:requestId/approve', async (req, res) => {
+        const user = authenticateRequest(req)
+        await adminController.approveOrgAdminRequest(req, res, user, req.params.requestId)
+    })
+
+    router.post('/api/platform/organization-admin-requests/:requestId/reject', async (req, res) => {
+        const user = authenticateRequest(req)
+        await adminController.rejectOrgAdminRequest(req, res, user, req.params.requestId)
+    })
+
+    router.post('/api/platform/organization-admin-requests/:requestId/request-info', async (req, res) => {
+        const user = authenticateRequest(req)
+        await adminController.requestMoreInfoOrgAdminRequest(req, res, user, req.params.requestId)
+    })
+
     router.get('/api/admin/organizations/:organizationId', async (req, res) => {
         const user = authenticateRequest(req)
         await adminController.getOrganizationDetails(req, res, user, req.params.organizationId)

@@ -637,6 +637,8 @@ function RegisterPage() {
 
             <p className="auth-switch">
                 Already have an account? <Link to={isInviteSignup ? '/org/login' : '/login'}>Sign in</Link>
+                {' · '}
+                <Link to="/org/request-access">Request Org Admin Access</Link>
             </p>
         </AuthShell>
     )

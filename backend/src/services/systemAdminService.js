@@ -2,7 +2,8 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { hashPassword } from '../utils/password.js'
 import { createOrgAdminInvitationToken } from '../utils/orgAdminInvite.js'
 import * as orgAdminInvitationRepository from '../repositories/orgAdminInvitationRepository.js'
-import { sendOrgAdminInvitationEmail } from './mailService.js'
+import * as orgAdminRequestRepository from '../repositories/orgAdminRequestRepository.js'
+import { sendOrgAdminInvitationEmail, sendOrgAdminRequestDecisionEmail } from './mailService.js'
 import { markOrganizationStatus, markUserAccountStatus } from '../middleware/authenticate.js'
 
 const allowedOrgStatuses = new Set(['ACTIVE', 'SUSPENDED', 'PENDING'])
@@ -351,6 +352,150 @@ export function createSystemAdminService(systemAdminRepository) {
                 throw serviceError('Accepted invitations cannot be revoked', 409)
             }
             return orgAdminInvitationRepository.markInvitationStatus(invitationId, 'REVOKED', actorUserId)
+        },
+
+        async listOrgAdminRequests(actorUserId, input = {}) {
+            await requireAdmin(actorUserId)
+            const status = typeof input.status === 'string' ? input.status.trim().toUpperCase() : ''
+            const search = typeof input.search === 'string' ? input.search.trim().slice(0, 120) : ''
+            if (status && !['PENDING', 'APPROVED', 'REJECTED', 'EXPIRED'].includes(status)) {
+                throw serviceError('Invalid request status filter', 400)
+            }
+            return orgAdminRequestRepository.listAccessRequests({
+                status,
+                search,
+                limit: pageSize(input.limit, 50),
+                offset: pageOffset(input.offset),
+            })
+        },
+
+        async approveOrgAdminRequest(actorUserId, requestId, input = {}) {
+            await requireAdmin(actorUserId)
+            if (!uuidPattern.test(requestId || '')) throw serviceError('Request ID must be valid', 400)
+            const existing = await orgAdminRequestRepository.findAccessRequestById(requestId)
+            if (!existing) throw serviceError('Organization Admin access request not found', 404)
+
+            const targetOrganizationId = (typeof input.organizationId === 'string' && input.organizationId.trim())
+                || existing.organizationId
+            if (!uuidPattern.test(targetOrganizationId || '')) {
+                throw serviceError('Please associate or create an active organization before approving this request', 400)
+            }
+
+            const orgDetails = await systemAdminRepository.getOrganizationDetails({
+                actorUserId,
+                organizationId: targetOrganizationId,
+            })
+            const org = orgDetails.organization
+            if (!org) throw serviceError('Associated organization not found', 404)
+            if (org.status && org.status !== 'ACTIVE') {
+                throw serviceError('Organization must be ACTIVE before approving an Organization Admin', 403)
+            }
+
+            const invitationId = randomUUID()
+            const { token, tokenHash, jti, expiresAt, expiresInLabel } = createOrgAdminInvitationToken({
+                invitationId,
+                organizationId: org.id,
+                organizationName: org.name,
+                email: existing.email,
+                name: existing.applicantName,
+            })
+
+            const approved = await orgAdminRequestRepository.approveRequestTransaction({
+                requestId,
+                actorUserId,
+                organizationId: org.id,
+                invitationId,
+                tokenHash,
+                tokenJti: jti,
+                expiresAt,
+            })
+
+            const baseUrl = String(process.env.FRONTEND_URL || process.env.CLIENT_URL || 'http://localhost:5173').replace(/\/+$/, '')
+            const inviteUrl = `${baseUrl}/org/accept-invite/${encodeURIComponent(token)}`
+            let deliveryStatus = 'SENT'
+            let deliveryError = null
+            try {
+                await sendOrgAdminInvitationEmail({
+                    to: existing.email,
+                    recipientName: existing.applicantName,
+                    organizationName: org.name,
+                    inviteUrl,
+                    expiresInLabel,
+                })
+            } catch (err) {
+                deliveryStatus = 'FAILED'
+                deliveryError = err?.message || 'Email delivery failed'
+            }
+
+            return {
+                request: approved.request,
+                organization: approved.organization,
+                invitation: {
+                    ...approved.invitation,
+                    deliveryStatus,
+                    deliveryError,
+                },
+            }
+        },
+
+        async rejectOrgAdminRequest(actorUserId, requestId, input = {}) {
+            await requireAdmin(actorUserId)
+            if (!uuidPattern.test(requestId || '')) throw serviceError('Request ID must be valid', 400)
+            const reason = typeof input.reason === 'string' ? input.reason.trim() : ''
+            if (reason.length < 5) throw serviceError('Rejection reason must be at least 5 characters', 400)
+
+            const rejected = await orgAdminRequestRepository.rejectAccessRequest({
+                requestId,
+                actorUserId,
+                rejectionReason: reason,
+            })
+
+            let deliveryStatus = 'SENT'
+            let deliveryError = null
+            try {
+                await sendOrgAdminRequestDecisionEmail({
+                    to: rejected.email,
+                    applicantName: rejected.applicantName,
+                    organizationName: rejected.organizationName,
+                    decision: 'REJECTED',
+                    reason,
+                })
+            } catch (err) {
+                deliveryStatus = 'FAILED'
+                deliveryError = err?.message || 'Email delivery failed'
+            }
+
+            return { request: rejected, deliveryStatus, deliveryError }
+        },
+
+        async requestMoreInfoOrgAdminRequest(actorUserId, requestId, input = {}) {
+            await requireAdmin(actorUserId)
+            if (!uuidPattern.test(requestId || '')) throw serviceError('Request ID must be valid', 400)
+            const note = typeof input.note === 'string' ? input.note.trim() : ''
+            if (note.length < 5) throw serviceError('Information request note must be at least 5 characters', 400)
+
+            const updated = await orgAdminRequestRepository.recordInfoRequest({
+                requestId,
+                actorUserId,
+                note,
+            })
+
+            let deliveryStatus = 'SENT'
+            let deliveryError = null
+            try {
+                await sendOrgAdminRequestDecisionEmail({
+                    to: updated.email,
+                    applicantName: updated.applicantName,
+                    organizationName: updated.organizationName,
+                    decision: 'INFO_REQUESTED',
+                    note,
+                })
+            } catch (err) {
+                deliveryStatus = 'FAILED'
+                deliveryError = err?.message || 'Email delivery failed'
+            }
+
+            return { request: updated, deliveryStatus, deliveryError }
         },
 
         async organizationDetails(actorUserId, organizationId) {

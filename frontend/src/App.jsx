@@ -5,6 +5,7 @@ import DashboardOverviewPage from './pages/DashboardOverviewPage.jsx'
 import LoginPage from './pages/LoginPage.jsx'
 import RegisterPage from './pages/RegisterPage.jsx'
 import AcceptOrgInvitePage from './pages/AcceptOrgInvitePage.jsx'
+import RequestOrgAdminAccessPage from './pages/RequestOrgAdminAccessPage.jsx'
 import TasksPage from './pages/TasksPage.jsx'
 import ProjectsPage from './pages/ProjectsPage.jsx'
 import TeamsPage from './pages/TeamsPage.jsx'
@@ -182,6 +183,7 @@ function App() {
                     }
                 />
                 <Route path="/org/accept-invite/:token" element={<AcceptOrgInvitePage />} />
+                <Route path="/org/request-access" element={<RequestOrgAdminAccessPage />} />
 
                 {/* Protected SPA Application Shell Routes */}
                 <Route element={<ProtectedRoute />}>

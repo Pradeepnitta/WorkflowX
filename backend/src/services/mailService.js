@@ -321,3 +321,76 @@ export async function sendOrgAdminInvitationEmail({
     })
     return { success: true, messageId: info.messageId, provider: 'smtp' }
 }
+
+export async function sendOrgAdminRequestDecisionEmail({
+    to,
+    applicantName,
+    organizationName,
+    decision,
+    reason,
+    note,
+}) {
+    reloadEnv()
+
+    const safeName = applicantName || 'Applicant'
+    const safeOrg = organizationName || 'your requested organization'
+    const isRejected = decision === 'REJECTED'
+    const subject = isRejected
+        ? `Update on your WorkFlowX Organization Admin request for ${safeOrg}`
+        : `More information requested for your WorkFlowX Organization Admin request`
+
+    const headline = isRejected
+        ? `Organization Admin Request Not Approved`
+        : `Additional Information Requested`
+    const detailText = isRejected
+        ? `Your request for Organization Admin access to <strong>${safeOrg}</strong> was not approved.<br><br><strong>Reason:</strong> ${reason || 'No reason provided.'}`
+        : `A Platform Super Admin reviewed your Organization Admin access request for <strong>${safeOrg}</strong> and requested additional information:<br><br><strong>Note:</strong> ${note || 'Please provide additional details.'}`
+
+    const htmlContent = `
+    <!DOCTYPE html>
+    <html>
+    <head><meta charset="utf-8"></head>
+    <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background:#f1f5f9; padding:24px;">
+      <div style="max-width:560px; margin:0 auto; background:#fff; border-radius:12px; border:1px solid #e2e8f0; overflow:hidden;">
+        <div style="background:#0f172a; padding:24px; text-align:center;">
+          <h1 style="color:#fff; margin:0; font-size:22px;">WorkFlow<span style="color:#818cf8;">X</span></h1>
+          <p style="color:#cbd5e1; margin:6px 0 0; font-size:13px;">${headline}</p>
+        </div>
+        <div style="padding:28px;">
+          <p style="color:#0f172a; font-size:15px; font-weight:600; margin:0 0 12px;">Hello ${safeName},</p>
+          <p style="color:#334155; font-size:14px; line-height:1.6;">${detailText}</p>
+        </div>
+      </div>
+    </body>
+    </html>`
+
+    const textContent = isRejected
+        ? `Hello ${safeName},\n\nYour Organization Admin access request for ${safeOrg} was not approved.\nReason: ${reason || 'No reason provided.'}`
+        : `Hello ${safeName},\n\nAdditional information was requested for your Organization Admin access request for ${safeOrg}.\nNote: ${note || ''}`
+
+    if (process.env.RESEND_API_KEY) {
+        const from = process.env.MAIL_FROM || 'WorkFlowX <onboarding@resend.dev>'
+        const res = await fetch('https://api.resend.com/emails', {
+            method: 'POST',
+            headers: {
+                Authorization: `Bearer ${process.env.RESEND_API_KEY.trim()}`,
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ from, to: [to], subject, html: htmlContent, text: textContent }),
+        })
+        const data = await res.json()
+        if (!res.ok) throw new Error(data.message || 'Resend delivery failed')
+        return { success: true, messageId: data.id, provider: 'resend' }
+    }
+
+    const transporter = await getTransporter()
+    const fromAddress = process.env.MAIL_FROM || process.env.GMAIL_USER || '"WorkFlowX Security" <noreply@workflowx.dev>'
+    const info = await transporter.sendMail({
+        from: fromAddress,
+        to,
+        subject,
+        text: textContent,
+        html: htmlContent,
+    })
+    return { success: true, messageId: info.messageId, provider: 'smtp' }
+}

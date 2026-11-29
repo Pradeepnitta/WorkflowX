@@ -77,6 +77,21 @@ export async function acceptOrganizationAdminInvitation({ token, name, password,
     })
 }
 
+export async function requestOrganizationAdminAccess(input) {
+    return request('/api/auth/organization-admin/request-access', {
+        method: 'POST',
+        body: JSON.stringify(input),
+    })
+}
+
+export async function getOrganizationAdminRequestStatus({ email, requestId = '' }) {
+    const params = new URLSearchParams({ email })
+    if (requestId) params.set('requestId', requestId)
+    return request(`/api/auth/organization-admin/request-status?${params.toString()}`, {
+        method: 'GET',
+    })
+}
+
 export async function login(input) {
     const session = await request('/api/auth/login', {
         method: 'POST',

@@ -68,6 +68,31 @@ export async function revokeOrganizationAdminInvitation(invitationId) {
     })
 }
 
+export async function getOrgAdminRequests(filters = {}) {
+    return authenticatedRequest(`/api/platform/organization-admin-requests${queryString(filters)}`)
+}
+
+export async function approveOrgAdminRequest(requestId, input = {}) {
+    return authenticatedRequest(`/api/platform/organization-admin-requests/${encodeURIComponent(requestId)}/approve`, {
+        method: 'POST',
+        body: JSON.stringify(input),
+    })
+}
+
+export async function rejectOrgAdminRequest(requestId, input) {
+    return authenticatedRequest(`/api/platform/organization-admin-requests/${encodeURIComponent(requestId)}/reject`, {
+        method: 'POST',
+        body: JSON.stringify(input),
+    })
+}
+
+export async function requestMoreInfoOrgAdminRequest(requestId, input) {
+    return authenticatedRequest(`/api/platform/organization-admin-requests/${encodeURIComponent(requestId)}/request-info`, {
+        method: 'POST',
+        body: JSON.stringify(input),
+    })
+}
+
 export async function getSystemAdminOrganizationDetails(organizationId) {
     return authenticatedRequest(`/api/admin/organizations/${encodeURIComponent(organizationId)}`)
 }

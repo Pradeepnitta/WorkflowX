@@ -22,6 +22,12 @@ export function registerAuthRoutes({ router, authController }) {
     router.post('/api/auth/organization-admin/accept-invitation', async (req, res) => {
         await authController.acceptOrgAdminInvite(req, res)
     })
+    router.post('/api/auth/organization-admin/request-access', async (req, res) => {
+        await authController.requestOrgAdminAccess(req, res)
+    })
+    router.get('/api/auth/organization-admin/request-status', async (req, res) => {
+        await authController.getOrgAdminRequestStatus(req, res)
+    })
     router.post('/api/auth/login', async (req, res) => {
         await authController.login(req, res)
     })
