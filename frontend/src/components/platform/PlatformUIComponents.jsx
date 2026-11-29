@@ -1,3 +1,5 @@
+import { useState } from 'react'
+
 export function PageHeader({ title, subtitle, actions }) {
     return (
         <header className="psa-page-header">
@@ -148,6 +150,110 @@ export function SimpleBarChart({ title, subtitle, items = [], color = '#6255e7' 
                             </div>
                         )
                     })}
+                </div>
+            )}
+        </section>
+    )
+}
+
+export function SimpleLineChart({
+    title,
+    subtitle,
+    data = [],
+    color = '#6255e7',
+    headerAction = null,
+    emptyMessage = 'No registration records in this period.',
+}) {
+    const [hoveredIndex, setHoveredIndex] = useState(null)
+
+    const points = Array.isArray(data) ? data : []
+    const maxVal = Math.max(1, ...points.map((p) => Number(p.count || 0)))
+    const width = 460
+    const height = 180
+    const padX = 34
+    const padY = 20
+    const plotW = width - padX * 2
+    const plotH = height - padY * 2
+
+    const coords = points.map((p, idx) => {
+        const x = points.length === 1
+            ? padX + plotW / 2
+            : padX + (idx / Math.max(1, points.length - 1)) * plotW
+        const y = padY + plotH - (Number(p.count || 0) / maxVal) * plotH
+        return { x, y, date: p.date, count: Number(p.count || 0) }
+    })
+
+    const polyline = coords.map((c) => `${c.x},${c.y}`).join(' ')
+    const areaPath = coords.length > 0
+        ? `M ${coords[0].x},${padY + plotH} L ${coords.map((c) => `${c.x},${c.y}`).join(' L ')} L ${coords[coords.length - 1].x},${padY + plotH} Z`
+        : ''
+
+    return (
+        <section className="psa-card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minHeight: 280 }}>
+            <div className="psa-page-header" style={{ marginBottom: 12 }}>
+                <div>
+                    <strong style={{ display: 'block', fontSize: 15.5 }}>{title}</strong>
+                    {subtitle && <span style={{ fontSize: 12.5, color: 'var(--psa-muted)' }}>{subtitle}</span>}
+                </div>
+                {headerAction}
+            </div>
+
+            {coords.length === 0 ? (
+                <EmptyState title="No data in range" description={emptyMessage} />
+            ) : (
+                <div style={{ position: 'relative' }}>
+                    <svg viewBox={`0 0 ${width} ${height}`} style={{ width: '100%', height: 185, overflow: 'visible' }}>
+                        {[0, 0.5, 1].map((ratio) => {
+                            const y = padY + plotH - ratio * plotH
+                            const tick = Math.round(ratio * maxVal)
+                            return (
+                                <g key={ratio}>
+                                    <line x1={padX} y1={y} x2={width - padX} y2={y} stroke="#e8eaf2" strokeDasharray="3 3" />
+                                    <text x={padX - 8} y={y + 4} textAnchor="end" fontSize="10" fill="#697386">{tick}</text>
+                                </g>
+                            )
+                        })}
+                        {areaPath && <path d={areaPath} fill={color} fillOpacity="0.12" />}
+                        {polyline && (
+                            <polyline fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" points={polyline} />
+                        )}
+                        {coords.map((c, idx) => (
+                            <g key={c.date}>
+                                <circle
+                                    cx={c.x}
+                                    cy={c.y}
+                                    r={hoveredIndex === idx ? 5.5 : 3.8}
+                                    fill="#ffffff"
+                                    stroke={color}
+                                    strokeWidth="2.4"
+                                    style={{ cursor: 'pointer' }}
+                                    onMouseEnter={() => setHoveredIndex(idx)}
+                                    onMouseLeave={() => setHoveredIndex(null)}
+                                />
+                                {(idx === 0 || idx === coords.length - 1 || idx === Math.floor(coords.length / 2)) && (
+                                    <text x={c.x} y={height - 2} textAnchor="middle" fontSize="10" fill="#697386">
+                                        {c.date.slice(5)}
+                                    </text>
+                                )}
+                            </g>
+                        ))}
+                    </svg>
+                    {hoveredIndex !== null && coords[hoveredIndex] && (
+                        <div style={{
+                            position: 'absolute',
+                            top: 8,
+                            right: 12,
+                            background: '#172033',
+                            color: '#ffffff',
+                            padding: '5px 10px',
+                            borderRadius: 8,
+                            fontSize: 12,
+                            fontWeight: 600,
+                            pointerEvents: 'none',
+                        }}>
+                            {coords[hoveredIndex].date}: {coords[hoveredIndex].count}
+                        </div>
+                    )}
                 </div>
             )}
         </section>

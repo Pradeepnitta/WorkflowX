@@ -210,6 +210,7 @@ function App() {
                     </Route>
 
                     <Route element={<SuperAdminLayout />}>
+                        <Route path="/overview" element={<PlatformDashboardPage />} />
                         <Route path="/system-admin" element={<PlatformDashboardPage />} />
                         <Route path="/platform/dashboard" element={<PlatformDashboardPage />} />
                         <Route path="/platform/organizations" element={<PlatformOrganizationsPage key="orgs-list" mode="list" />} />

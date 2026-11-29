@@ -8,7 +8,7 @@ import { Icon } from '../components/platform/PlatformIcons.jsx'
 import '../styles/platformAdmin.css'
 
 const NAV_ITEMS = [
-    { to: '/platform/dashboard', label: 'Dashboard', icon: 'dashboard' },
+    { to: '/overview', label: 'Overview', icon: 'dashboard', matchPaths: ['/overview', '/platform/dashboard', '/system-admin'] },
     { to: '/platform/organizations', label: 'Organizations', icon: 'organizations' },
     { to: '/platform/admin-requests', label: 'Admin Requests', icon: 'requests', badgeKey: 'pendingRequests' },
     { to: '/platform/users', label: 'Users', icon: 'users' },
@@ -34,7 +34,7 @@ function resolveBreadcrumb(pathname) {
     if (pathname.startsWith('/platform/settings')) return 'System Settings'
     if (pathname.startsWith('/platform/notifications')) return 'Notifications'
     if (pathname.startsWith('/platform/profile')) return 'Profile & Security'
-    return 'Dashboard'
+    return 'Overview'
 }
 
 export default function SuperAdminLayout() {
@@ -131,12 +131,13 @@ export default function SuperAdminLayout() {
                     <nav className="psa-nav" aria-label="Platform Super Admin navigation">
                         {NAV_ITEMS.map((item) => {
                             const count = item.badgeKey ? badges[item.badgeKey] : 0
+                            const customActive = item.matchPaths ? item.matchPaths.includes(location.pathname) : false
                             return (
                                 <NavLink
                                     key={item.to}
                                     to={item.to}
                                     onClick={() => setMobileOpen(false)}
-                                    className={({ isActive }) => `psa-nav-item ${isActive ? 'active' : ''}`}
+                                    className={({ isActive }) => `psa-nav-item ${isActive || customActive ? 'active' : ''}`}
                                     title={collapsed ? item.label : undefined}
                                 >
                                     <span className="psa-nav-left">

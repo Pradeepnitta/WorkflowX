@@ -67,9 +67,31 @@ export async function getGlobalOverview({ registeredSince }) {
          LIMIT 5`
     ).catch(() => ({ rows: [] }))
 
+    const sinceFilter = registeredSince ? `WHERE "createdAt" >= $1::timestamptz` : ''
+    const sinceParams = registeredSince ? [registeredSince] : []
+    const orgGrowthRes = await query(
+        `SELECT TO_CHAR(DATE_TRUNC('day', "createdAt"), 'YYYY-MM-DD') AS date, COUNT(*)::int AS count
+         FROM "Organization"
+         ${sinceFilter}
+         GROUP BY 1
+         ORDER BY 1 ASC`,
+        sinceParams
+    ).catch(() => ({ rows: [] }))
+
+    const userGrowthRes = await query(
+        `SELECT TO_CHAR(DATE_TRUNC('day', "createdAt"), 'YYYY-MM-DD') AS date, COUNT(*)::int AS count
+         FROM "User"
+         ${sinceFilter}
+         GROUP BY 1
+         ORDER BY 1 ASC`,
+        sinceParams
+    ).catch(() => ({ rows: [] }))
+
     return {
         ...result.rows[0],
         recentOrganizations: recentOrgsRes.rows,
+        organizationGrowth: orgGrowthRes.rows,
+        userGrowth: userGrowthRes.rows,
     }
 }
 
