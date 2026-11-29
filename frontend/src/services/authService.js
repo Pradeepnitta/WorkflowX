@@ -9,7 +9,7 @@ async function request(url, options = {}) {
         ...options,
         headers: { 'Content-Type': 'application/json', ...options.headers },
     })
-    let payload = {}
+    let payload
     const text = await response.text()
     try {
         payload = text ? JSON.parse(text) : {}
@@ -51,6 +51,15 @@ export async function register(input) {
 
 export async function login(input) {
     const session = await request('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify(input),
+    })
+    saveSession(session)
+    return session
+}
+
+export async function platformLogin(input) {
+    const session = await request('/api/auth/platform/login', {
         method: 'POST',
         body: JSON.stringify(input),
     })

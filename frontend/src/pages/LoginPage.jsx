@@ -1,16 +1,14 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { login } from '../services/authService.js'
+import { login, platformLogin } from '../services/authService.js'
 import AuthShell from '../components/AuthShell.jsx'
 import '../App.css'
 
-function LoginPage() {
+function LoginPage({ initialMode = 'workspace' }) {
     const [email, setEmail] = useState('')
     const [password, setPassword] = useState('')
-    const [adminKey, setAdminKey] = useState('')
-    const [isSuperAdminLogin, setIsSuperAdminLogin] = useState(false)
+    const [isSuperAdminLogin, setIsSuperAdminLogin] = useState(initialMode === 'platform')
     const [showPassword, setShowPassword] = useState(false)
-    const [showAdminKey, setShowAdminKey] = useState(false)
     const [isSubmitting, setIsSubmitting] = useState(false)
     const [error, setError] = useState('')
     const navigate = useNavigate()
@@ -31,24 +29,24 @@ function LoginPage() {
         setIsSubmitting(true)
 
         try {
-            const session = await login({
+            const payload = {
                 email: email.trim(),
                 password,
-                isAdminLogin: isSuperAdminLogin,
-                adminKey: isSuperAdminLogin ? adminKey.trim() : undefined,
-            })
+            }
+            const session = isSuperAdminLogin
+                ? await platformLogin(payload)
+                : await login(payload)
             const user = session?.user
             if (isSuperAdminLogin || user?.systemRole === 'ADMIN') {
-                navigate('/system-admin', { replace: true })
+                const target = destination.startsWith('/platform') || destination === '/system-admin'
+                    ? destination
+                    : '/platform/dashboard'
+                navigate(target, { replace: true })
             } else {
                 navigate(destination, { replace: true })
             }
         } catch (requestError) {
-            const message = requestError.message || 'Unable to sign in. Please try again.'
-            if (message.toLowerCase().includes('admin secret key')) {
-                setIsSuperAdminLogin(true)
-            }
-            setError(message)
+            setError(requestError.message || 'Unable to sign in. Please try again.')
         } finally {
             setIsSubmitting(false)
         }
@@ -65,7 +63,7 @@ function LoginPage() {
                 </h1>
                 <p>
                     {isSuperAdminLogin
-                        ? 'Sign in with your platform credentials and bootstrap secret.'
+                        ? 'Sign in with your Platform Super Admin email and password.'
                         : 'Sign in as an Organization Admin, Manager, Developer, or Viewer.'}
                 </p>
             </header>
@@ -162,36 +160,9 @@ function LoginPage() {
                 </div>
 
                 {isSuperAdminLogin && (
-                    <div className="auth-admin-fields" id="system-admin-login-fields">
-                        <div className="auth-field">
-                            <div className="auth-field-heading">
-                                <label htmlFor="login-admin-key">Platform Bootstrap Secret</label>
-                                <button
-                                    className="auth-text-button"
-                                    type="button"
-                                    onClick={() => setShowAdminKey((visible) => !visible)}
-                                    aria-label={`${showAdminKey ? 'Hide' : 'Show'} Platform Bootstrap Secret`}
-                                    aria-pressed={showAdminKey}
-                                >
-                                    {showAdminKey ? 'Hide' : 'Show'}
-                                </button>
-                            </div>
-                            <input
-                                id="login-admin-key"
-                                className="auth-control"
-                                name="system_admin_key"
-                                type={showAdminKey ? 'text' : 'password'}
-                                value={adminKey}
-                                onChange={(event) => setAdminKey(event.target.value)}
-                                autoComplete="off"
-                                placeholder="Enter Platform Bootstrap Secret"
-                                required
-                            />
-                        </div>
-                        <p className="auth-admin-note">
-                            Organization Admins, Managers, and Developers should sign in under Workspace Member.
-                        </p>
-                    </div>
+                    <p className="auth-admin-note">
+                        Organization Admins, Managers, and Developers should sign in under Workspace Member.
+                    </p>
                 )}
 
                 {error && <div className="auth-alert" role="alert">{error}</div>}

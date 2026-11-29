@@ -61,7 +61,7 @@ function formatDate(value) {
     return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
-export default function AdminPage() {
+export default function AdminPage({ initialTab = 'users' }) {
     const navigate = useNavigate()
 
     const [organizations, setOrganizations] = useState([])
@@ -70,7 +70,7 @@ export default function AdminPage() {
     const [projects, setProjects] = useState([])
     const [teams, setTeams] = useState([])
     const [overview, setOverview] = useState(null)
-    const [activeTab, setActiveTab] = useState('users')
+    const [activeTab, setActiveTab] = useState(initialTab)
 
     // Users tab filters & pagination
     const [searchQuery, setSearchQuery] = useState('')

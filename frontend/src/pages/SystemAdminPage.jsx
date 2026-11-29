@@ -41,8 +41,8 @@ function getErrorMessage(error) {
     return error?.message || 'The request could not be completed.'
 }
 
-export default function SystemAdminPage() {
-    const [activeTab, setActiveTab] = useState('dashboard')
+export default function SystemAdminPage({ initialTab = 'dashboard' }) {
+    const [activeTab, setActiveTab] = useState(initialTab)
     const [overview, setOverview] = useState(null)
 
     // Organizations state

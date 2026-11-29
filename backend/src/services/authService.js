@@ -127,7 +127,6 @@ export function createAuthService(userRepository, refreshTokenRepository, otpSer
         async login(input) {
             const email = normalizeEmail(input.email)
             const password = typeof input.password === 'string' ? input.password : ''
-            const adminKey = typeof input.adminKey === 'string' ? input.adminKey.trim() : ''
             const isAdminLogin = Boolean(input.isAdminLogin || input.role === 'ADMIN')
 
             const user = await userRepository.findByEmail(email)
@@ -148,23 +147,36 @@ export function createAuthService(userRepository, refreshTokenRepository, otpSer
             if (isAdminLogin && !isSystemAdmin) {
                 throw serviceError('System administrator account required', 403)
             }
-            const requiresAdminKey = isAdminLogin || isSystemAdmin
 
-            if (requiresAdminKey) {
-                const expectedKey = String(
-                    process.env.SUPER_ADMIN_BOOTSTRAP_SECRET
-                    || process.env.SUPER_ADMIN_SECRET_KEY
-                    || process.env.ADMIN_SECRET_KEY
-                    || process.env.ADMIN_KEY
-                    || ''
-                ).trim()
-                if (!expectedKey) throw serviceError('Admin sign-in is not configured', 503)
-                if (!adminKey) {
-                    throw serviceError('Admin Secret Key is required for Administrator sign-in.', 403)
-                }
-                if (adminKey !== expectedKey) {
-                    throw serviceError('Invalid Admin Secret Key. Administrator sign-in denied.', 403)
-                }
+            if (typeof userRepository.updateLastActive === 'function') {
+                await userRepository.updateLastActive(user.id)
+            }
+            return createSession(user)
+        },
+
+        async platformLogin(input) {
+            const email = normalizeEmail(input?.email)
+            const password = typeof input?.password === 'string' ? input.password : ''
+
+            if (!email || !password) {
+                throw serviceError('Email and password are required', 400)
+            }
+
+            const user = await userRepository.findByEmail(email)
+            if (!user) {
+                throw serviceError('Invalid email or password', 401)
+            }
+            if (user.passwordHash === 'INVITED_MEMBER') {
+                throw serviceError('Please complete account registration before signing in', 403)
+            }
+            if (!(await verifyPassword(password, user.passwordHash))) {
+                throw serviceError('Invalid email or password', 401)
+            }
+            if (user.accountStatus && user.accountStatus !== 'ACTIVE') {
+                throw serviceError('This account is not active', 403)
+            }
+            if (user.systemRole !== 'ADMIN') {
+                throw serviceError('Platform Super Admin access required', 403)
             }
 
             if (typeof userRepository.updateLastActive === 'function') {

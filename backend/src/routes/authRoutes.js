@@ -13,6 +13,10 @@ export function registerAuthRoutes({ router, authController }) {
     router.post('/api/auth/login', async (req, res) => {
         await authController.login(req, res)
     })
+
+    router.post('/api/auth/platform/login', async (req, res) => {
+        await authController.platformLogin(req, res)
+    })
     router.post('/api/auth/refresh', async (req, res) => {
         await authController.refresh(req, res)
     })

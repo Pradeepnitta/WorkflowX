@@ -24,6 +24,12 @@ export function createAuthController({ authService, sendJson, readBody }) {
             sendJson(response, 200, { data: result })
         },
 
+        async platformLogin(request, response) {
+            const input = await readBody(request)
+            const result = await authService.platformLogin(input)
+            sendJson(response, 200, { data: result })
+        },
+
         async refresh(request, response) {
             const input = await readBody(request)
             const result = await authService.refresh(input)

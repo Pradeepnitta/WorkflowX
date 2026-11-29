@@ -39,7 +39,7 @@ function DashboardHomeRoute() {
         return <AdminOverviewPage />
     }
     if (user?.systemRole === 'ADMIN' && user?.accountStatus === 'ACTIVE' && !organization) {
-        return <Navigate to="/system-admin" replace />
+        return <Navigate to="/platform/dashboard" replace />
     }
 
     return <DashboardOverviewPage />
@@ -152,7 +152,23 @@ function App() {
                     path="/login"
                     element={
                         <PublicRoute>
-                            <LoginPage />
+                            <LoginPage key="workspace-login" />
+                        </PublicRoute>
+                    }
+                />
+                <Route
+                    path="/platform/login"
+                    element={
+                        <PublicRoute>
+                            <LoginPage key="platform-login" initialMode="platform" />
+                        </PublicRoute>
+                    }
+                />
+                <Route
+                    path="/org/login"
+                    element={
+                        <PublicRoute>
+                            <LoginPage key="org-login" initialMode="workspace" />
                         </PublicRoute>
                     }
                 />
@@ -183,7 +199,19 @@ function App() {
                     <Route path="/teams" element={<DeveloperWorkspaceRoute view="team" fallback={<TeamsPage />} />} />
                         <Route path="/members" element={<OrganizationMembersPage />} />
                     <Route path="/admin" element={<AdminRoute><AdminPage /></AdminRoute>} />
+                    <Route path="/org/dashboard" element={<AdminRoute><AdminOverviewPage /></AdminRoute>} />
+                    <Route path="/org/users" element={<AdminRoute><AdminPage key="users" initialTab="users" /></AdminRoute>} />
+                    <Route path="/org/projects" element={<AdminRoute><AdminPage key="projects" initialTab="projects" /></AdminRoute>} />
+                    <Route path="/org/teams" element={<AdminRoute><AdminPage key="teams" initialTab="teams" /></AdminRoute>} />
+                    <Route path="/org/tasks" element={<AdminRoute><AdminTasksPage /></AdminRoute>} />
+                    <Route path="/org/settings" element={<AdminRoute><AdminPage key="settings" initialTab="settings" /></AdminRoute>} />
                     <Route path="/system-admin" element={<SystemAdminRoute><SystemAdminPage /></SystemAdminRoute>} />
+                    <Route path="/platform/dashboard" element={<SystemAdminRoute><SystemAdminPage key="dashboard" initialTab="dashboard" /></SystemAdminRoute>} />
+                    <Route path="/platform/organizations" element={<SystemAdminRoute><SystemAdminPage key="organizations" initialTab="organizations" /></SystemAdminRoute>} />
+                    <Route path="/platform/users" element={<SystemAdminRoute><SystemAdminPage key="users" initialTab="users" /></SystemAdminRoute>} />
+                    <Route path="/platform/analytics" element={<SystemAdminRoute><SystemAdminPage key="analytics" initialTab="analytics" /></SystemAdminRoute>} />
+                    <Route path="/platform/activity-logs" element={<SystemAdminRoute><SystemAdminPage key="audit" initialTab="audit" /></SystemAdminRoute>} />
+                    <Route path="/platform/settings" element={<SystemAdminRoute><SystemAdminPage key="settings" initialTab="settings" /></SystemAdminRoute>} />
                     <Route path="/analytics" element={<DeveloperWorkspaceRoute view="performance" fallback={<AnalyticsPage />} />} />
                         <Route path="/notifications" element={<InboxPage />} />
                         <Route path="/search" element={<SearchPage />} />

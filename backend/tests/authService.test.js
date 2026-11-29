@@ -166,25 +166,26 @@ test('auth service requires and validates adminKey for admin signup and signin',
     const userInDb = repository.users.find((u) => u.email === 'admin@workflowx.com')
     userInDb.memberships = [{ role: 'ADMIN' }]
 
-    // Admin login without admin key -> fails 403
-    await assert.rejects(
-        auth.login({ email: 'admin@workflowx.com', password: 'password123' }),
-        (error) => error.statusCode === 403 && error.message.includes('Admin Secret Key is required'),
-    )
-
-    // Admin login with wrong admin key -> fails 403
-    await assert.rejects(
-        auth.login({ email: 'admin@workflowx.com', password: 'password123', adminKey: 'bad-key' }),
-        (error) => error.statusCode === 403 && error.message.includes('Invalid Admin Secret Key'),
-    )
-
-    // Admin login with valid admin key -> succeeds
-    const adminLogin = await auth.login({
-        email: 'admin@workflowx.com',
-        password: 'password123',
-        adminKey: 'test-master-admin-key',
-    })
+    // Admin login without admin key -> succeeds with email + password
+    const adminLogin = await auth.login({ email: 'admin@workflowx.com', password: 'password123' })
     assert.equal(adminLogin.user.email, 'admin@workflowx.com')
+    assert.equal(adminLogin.user.systemRole, 'ADMIN')
+
+    // Platform Super Admin login endpoint -> succeeds with email + password only
+    const platformLogin = await auth.platformLogin({ email: 'admin@workflowx.com', password: 'password123' })
+    assert.equal(platformLogin.user.email, 'admin@workflowx.com')
+    assert.equal(platformLogin.user.systemRole, 'ADMIN')
+    assert.ok(platformLogin.accessToken)
+
+    // Platform Super Admin login -> rejects missing credentials (400) and bad password (401)
+    await assert.rejects(
+        auth.platformLogin({ email: 'admin@workflowx.com', password: '' }),
+        (error) => error.statusCode === 400,
+    )
+    await assert.rejects(
+        auth.platformLogin({ email: 'admin@workflowx.com', password: 'wrong-password' }),
+        (error) => error.statusCode === 401,
+    )
 })
 
 test('workspace Admin signs in without a System Admin key', async () => {
@@ -199,6 +200,11 @@ test('workspace Admin signs in without a System Admin key', async () => {
     await assert.rejects(
         auth.login({ email: 'workspace-admin@example.com', password: 'password123', isAdminLogin: true }),
         (error) => error.statusCode === 403 && error.message === 'System administrator account required',
+    )
+
+    await assert.rejects(
+        auth.platformLogin({ email: 'workspace-admin@example.com', password: 'password123' }),
+        (error) => error.statusCode === 403 && error.message === 'Platform Super Admin access required',
     )
 })
 

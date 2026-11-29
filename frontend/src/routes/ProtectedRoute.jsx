@@ -19,7 +19,12 @@ export function ProtectedRoute() {
     }, [])
 
     if (!token) {
-        return <Navigate to="/login" state={{ from: location }} replace />
+        const loginPath = location.pathname.startsWith('/platform')
+            ? '/platform/login'
+            : location.pathname.startsWith('/org')
+                ? '/org/login'
+                : '/login'
+        return <Navigate to={loginPath} state={{ from: location }} replace />
     }
     return <Outlet key={token} />
 }
