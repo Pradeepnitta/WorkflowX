@@ -1,24 +1,28 @@
 import { createServer } from 'node:http'
 import dns from 'node:dns'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 if (dns.setDefaultResultOrder) {
     dns.setDefaultResultOrder('ipv4first')
 }
+
+const serverDir = path.dirname(fileURLToPath(import.meta.url))
+for (const envPath of [
+    path.resolve(serverDir, '../../.env'),
+    path.resolve(serverDir, '../../../.env'),
+]) {
+    try {
+        process.loadEnvFile(envPath)
+    } catch {
+        // optional .env file
+    }
+}
+
 import { createApp } from './app.js'
 import { initSocketServer } from './sockets/socketServer.js'
 import { initQueue } from './jobs/taskQueue.js'
 import { startWorker } from './jobs/emailWorker.js'
-
-try {
-    process.loadEnvFile()
-} catch {
-    // local .env optional
-}
-try {
-    process.loadEnvFile('../.env')
-} catch {
-    // parent .env optional
-}
 
 if (!process.env.AUTH_ACCESS_TOKEN_SECRET) {
     throw new Error('AUTH_ACCESS_TOKEN_SECRET must be configured before starting the API')
