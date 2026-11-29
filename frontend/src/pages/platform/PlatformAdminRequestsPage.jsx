@@ -13,14 +13,14 @@ import {
     PageHeader,
     StatusBadge,
 } from '../../components/platform/PlatformUIComponents.jsx'
+import { getUserInitials } from '../../constants/avatarOptions.js'
 
 const STATUS_TABS = [
-    { key: '', label: 'All Requests' },
+    { key: '', label: 'All' },
     { key: 'PENDING', label: 'Pending' },
     { key: 'APPROVED', label: 'Approved' },
-    { key: 'ACTIVATED', label: 'Activated' },
     { key: 'REJECTED', label: 'Rejected' },
-    { key: 'EXPIRED', label: 'Expired' },
+    { key: 'ACTIVATED', label: 'Activated' },
 ]
 
 export default function PlatformAdminRequestsPage() {
@@ -187,7 +187,12 @@ export default function PlatformAdminRequestsPage() {
                                 <tbody>
                                     {requests.map((req) => (
                                         <tr key={req.id}>
-                                            <td><strong>{req.applicantName}</strong></td>
+                                            <td>
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                                                    <span className="psa-avatar-initials">{getUserInitials(req.applicantName || req.email)}</span>
+                                                    <strong>{req.applicantName}</strong>
+                                                </div>
+                                            </td>
                                             <td>{req.email}</td>
                                             <td>{req.resolvedOrganizationName || req.organizationName}</td>
                                             <td>{new Date(req.createdAt).toLocaleDateString()}</td>

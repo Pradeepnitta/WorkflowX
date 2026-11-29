@@ -17,6 +17,7 @@ import {
     Pagination,
     StatusBadge,
 } from '../../components/platform/PlatformUIComponents.jsx'
+import { Icon } from '../../components/platform/PlatformIcons.jsx'
 
 export default function PlatformOrganizationsPage({ mode = 'list' }) {
     const { organizationId } = useParams()
@@ -51,6 +52,7 @@ export default function PlatformOrganizationsPage({ mode = 'list' }) {
     const [editForm, setEditForm] = useState({ name: '', slug: '', email: '', description: '', status: 'ACTIVE' })
     const [inviteForm, setInviteForm] = useState({ name: '', email: '' })
     const [confirmOrg, setConfirmOrg] = useState(null)
+    const [openMenuOrgId, setOpenMenuOrgId] = useState('')
 
     const limit = 20
 
@@ -218,14 +220,17 @@ export default function PlatformOrganizationsPage({ mode = 'list' }) {
         return (
             <>
                 <PageHeader
-                    title="Create Organization"
-                    subtitle="Provision a new isolated tenant workspace and invite its initial Organization Admin."
+                    title="Create New Organization"
+                    subtitle="Add a new organization to the WorkflowX platform."
                     actions={<Link to="/platform/organizations" className="psa-btn psa-btn-secondary">Back to Organizations</Link>}
                 />
                 {error && <div className="psa-alert error">{error}</div>}
                 <form className="psa-card" onSubmit={handleCreate} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-                    <div>
-                        <strong style={{ fontSize: 15 }}>Organization Information</strong>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+                        <strong style={{ fontSize: 13, letterSpacing: '0.04em', color: 'var(--psa-muted)' }}>ORGANIZATION INFORMATION</strong>
+                        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#6255e7" strokeWidth="1.6" aria-hidden="true">
+                            <path d="M3 21h18" /><path d="M5 21V7l8-4v18" /><path d="M19 21V11l-6-4" />
+                        </svg>
                     </div>
                     <div className="psa-form-grid">
                         <label className="psa-field">
@@ -239,7 +244,7 @@ export default function PlatformOrganizationsPage({ mode = 'list' }) {
                             />
                         </label>
                         <label className="psa-field">
-                            Unique Identifier (Slug) *
+                            Organization Identifier *
                             <input
                                 className="psa-input"
                                 required
@@ -249,7 +254,7 @@ export default function PlatformOrganizationsPage({ mode = 'list' }) {
                             />
                         </label>
                         <label className="psa-field">
-                            Official Email
+                            Organization Email
                             <input
                                 className="psa-input"
                                 type="email"
@@ -281,11 +286,11 @@ export default function PlatformOrganizationsPage({ mode = 'list' }) {
                     </label>
 
                     <div style={{ borderTop: '1px solid var(--psa-border)', paddingTop: 14 }}>
-                        <strong style={{ fontSize: 15 }}>Initial Organization Admin Invitation</strong>
+                        <strong style={{ fontSize: 13, letterSpacing: '0.04em', color: 'var(--psa-muted)' }}>INITIAL ORGANIZATION ADMIN</strong>
                     </div>
                     <div className="psa-form-grid">
                         <label className="psa-field">
-                            Full Name
+                            Admin Name
                             <input
                                 className="psa-input"
                                 value={createForm.initialAdminName}
@@ -294,7 +299,7 @@ export default function PlatformOrganizationsPage({ mode = 'list' }) {
                             />
                         </label>
                         <label className="psa-field">
-                            Email Address
+                            Admin Email
                             <input
                                 className="psa-input"
                                 type="email"
@@ -516,7 +521,7 @@ export default function PlatformOrganizationsPage({ mode = 'list' }) {
         <>
             <PageHeader
                 title="Organizations"
-                subtitle="Manage all tenant organizations, status lifecycle, and initial Organization Admins."
+                subtitle="Manage all organizations across the WorkflowX platform."
                 actions={<Link to="/platform/organizations/create" className="psa-btn psa-btn-primary">+ Create Organization</Link>}
             />
             {error && <div className="psa-alert error">{error}</div>}
@@ -530,6 +535,7 @@ export default function PlatformOrganizationsPage({ mode = 'list' }) {
                         <option value="ACTIVE">Active</option>
                         <option value="PENDING">Pending</option>
                         <option value="SUSPENDED">Suspended</option>
+                        <option value="INACTIVE">Inactive</option>
                     </select>
                     <select className="psa-select" value={sort} onChange={(e) => setSort(e.target.value)}>
                         <option value="NEWEST">Newest First</option>
@@ -549,11 +555,9 @@ export default function PlatformOrganizationsPage({ mode = 'list' }) {
                                     <tr>
                                         <th>Organization</th>
                                         <th>Identifier</th>
-                                        <th>Org Admin / Invite</th>
-                                        <th>Members</th>
-                                        <th>Projects</th>
-                                        <th>Tasks</th>
                                         <th>Status</th>
+                                        <th>Admin</th>
+                                        <th>Members</th>
                                         <th>Created</th>
                                         <th>Actions</th>
                                     </tr>
@@ -563,6 +567,7 @@ export default function PlatformOrganizationsPage({ mode = 'list' }) {
                                         <tr key={org.id}>
                                             <td><strong>{org.name}</strong></td>
                                             <td><code>{org.slug || org.id.slice(0, 8)}</code></td>
+                                            <td><StatusBadge status={org.status || 'ACTIVE'} /></td>
                                             <td>
                                                 {org.latestInvitation ? (
                                                     <div style={{ fontSize: 12 }}>
@@ -572,21 +577,32 @@ export default function PlatformOrganizationsPage({ mode = 'list' }) {
                                                 ) : `${org.adminCount || 0} Admin(s)`}
                                             </td>
                                             <td>{org.memberCount}</td>
-                                            <td>{org.projectCount}</td>
-                                            <td>{org.taskCount}</td>
-                                            <td><StatusBadge status={org.status || 'ACTIVE'} /></td>
                                             <td>{new Date(org.createdAt).toLocaleDateString()}</td>
                                             <td>
-                                                <div className="psa-actions-row">
-                                                    <Link to={`/platform/organizations/${org.id}`} className="psa-btn psa-btn-secondary">Details</Link>
-                                                    <Link to={`/platform/organizations/${org.id}/edit`} className="psa-btn psa-btn-secondary">Edit</Link>
+                                                <div className="psa-action-menu-wrap">
                                                     <button
                                                         type="button"
-                                                        className={`psa-btn ${org.status === 'SUSPENDED' ? 'psa-btn-primary' : 'psa-btn-danger'}`}
-                                                        onClick={() => setConfirmOrg(org)}
+                                                        className="psa-icon-btn"
+                                                        aria-label={`Actions for ${org.name}`}
+                                                        onClick={() => setOpenMenuOrgId((curr) => (curr === org.id ? '' : org.id))}
                                                     >
-                                                        {org.status === 'SUSPENDED' ? 'Activate' : 'Suspend'}
+                                                        <Icon name="more" size={16} />
                                                     </button>
+                                                    {openMenuOrgId === org.id && (
+                                                        <div className="psa-dropdown" role="menu">
+                                                            <Link to={`/platform/organizations/${org.id}`} onClick={() => setOpenMenuOrgId('')}>View Details</Link>
+                                                            <Link to={`/platform/organizations/${org.id}/edit`} onClick={() => setOpenMenuOrgId('')}>Edit</Link>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setOpenMenuOrgId('')
+                                                                    setConfirmOrg(org)
+                                                                }}
+                                                            >
+                                                                {org.status === 'SUSPENDED' ? 'Activate' : 'Suspend'}
+                                                            </button>
+                                                        </div>
+                                                    )}
                                                 </div>
                                             </td>
                                         </tr>

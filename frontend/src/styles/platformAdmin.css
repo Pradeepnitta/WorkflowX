@@ -27,7 +27,7 @@
 }
 
 .psa-sidebar {
-    width: 264px;
+    width: 250px;
     background: var(--psa-sidebar);
     color: #e2e8f0;
     display: flex;
@@ -42,7 +42,7 @@
 }
 
 .psa-sidebar.is-collapsed {
-    width: 78px;
+    width: 74px;
 }
 
 .psa-brand {
@@ -108,10 +108,10 @@
 }
 
 .psa-nav-item.active {
-    background: var(--psa-sidebar-active);
+    background: linear-gradient(90deg, #6255e7, #4779f5);
     color: #ffffff;
     font-weight: 600;
-    box-shadow: inset 3px 0 0 var(--psa-primary);
+    box-shadow: 0 6px 14px rgba(98, 85, 231, 0.28);
 }
 
 .psa-nav-left {
@@ -532,6 +532,72 @@
     color: var(--psa-text);
     font-size: 13px;
     font-family: inherit;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.psa-input:focus,
+.psa-select:focus,
+.psa-textarea:focus,
+.psa-search-box input:focus {
+    outline: none;
+    border-color: var(--psa-primary);
+    box-shadow: 0 0 0 3px rgba(98, 85, 231, 0.16);
+}
+
+.psa-stats-4 {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+}
+
+.psa-quick-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 16px;
+    border-radius: 12px;
+    border: 1px solid var(--psa-border);
+    background: var(--psa-bg);
+    color: var(--psa-text);
+    text-decoration: none;
+    transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.psa-quick-card:hover {
+    transform: translateY(-2px);
+    border-color: #c7c3f8;
+    background: #ffffff;
+    box-shadow: 0 8px 20px rgba(98, 85, 231, 0.1);
+}
+
+.psa-action-menu-wrap {
+    position: relative;
+    display: inline-block;
+}
+
+.psa-avatar-initials {
+    width: 34px;
+    height: 34px;
+    border-radius: 999px;
+    background: rgba(98, 85, 231, 0.12);
+    color: var(--psa-primary);
+    font-size: 12px;
+    font-weight: 700;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+}
+
+@media (max-width: 1120px) {
+    .psa-stats-4 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 600px) {
+    .psa-stats-4 {
+        grid-template-columns: 1fr;
+    }
 }
 
 .psa-textarea {

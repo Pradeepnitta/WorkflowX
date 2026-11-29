@@ -1,77 +1,46 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
     getOrgAdminRequests,
     getSystemAdminAuditLogs,
     getSystemAdminOverview,
 } from '../../services/systemAdminService.js'
+import { Icon } from '../../components/platform/PlatformIcons.jsx'
 import {
     LoadingSkeleton,
-    SimpleBarChart,
     StatCard,
-    StatusBadge,
 } from '../../components/platform/PlatformUIComponents.jsx'
 
-const TIME_RANGES = [
-    { key: '7d', label: 'Last 7 Days', days: 7 },
-    { key: '30d', label: 'Last 30 Days', days: 30 },
-    { key: '90d', label: 'Last 90 Days', days: 90 },
-    { key: '12m', label: 'Last 12 Months', days: 365 },
-]
-
 export default function PlatformDashboardPage() {
-    const [range, setRange] = useState('30d')
     const [overview, setOverview] = useState(null)
-    const [pendingRequests, setPendingRequests] = useState([])
+    const [pendingCount, setPendingCount] = useState(0)
     const [recentLogs, setRecentLogs] = useState([])
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState('')
 
-    const loadDashboard = useCallback(async (selectedRange = range) => {
+    const loadDashboard = useCallback(async () => {
         setLoading(true)
         setError('')
-        const days = TIME_RANGES.find((r) => r.key === selectedRange)?.days || 30
-        const sinceDate = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
         try {
             const [ov, reqRes, logRes] = await Promise.all([
-                getSystemAdminOverview({ registeredSince: sinceDate }),
-                getOrgAdminRequests({ status: 'PENDING', limit: 5 }),
+                getSystemAdminOverview(),
+                getOrgAdminRequests({ status: 'PENDING', limit: 1 }),
                 getSystemAdminAuditLogs({ limit: 6, offset: 0 }),
             ])
             setOverview(ov)
-            setPendingRequests(reqRes?.items || [])
+            setPendingCount(Number(reqRes?.total || reqRes?.items?.length || 0))
             setRecentLogs(logRes?.logs || [])
         } catch (err) {
             setError(err?.message || 'Failed to load platform overview.')
         } finally {
             setLoading(false)
         }
-    }, [range])
+    }, [])
 
     useEffect(() => {
-        const timer = window.setTimeout(() => { void loadDashboard(range) }, 0)
+        const timer = window.setTimeout(() => { void loadDashboard() }, 0)
         return () => window.clearTimeout(timer)
-    }, [loadDashboard, range])
-
-    const roleDistribution = useMemo(() => {
-        if (!overview) return []
-        return [
-            { label: 'Organization Admins', value: overview.totalOrgAdmins || 0, color: '#6255e7' },
-            { label: 'Managers', value: overview.totalManagers || 0, color: '#4779f5' },
-            { label: 'Developers', value: overview.totalDevelopers || 0, color: '#16a36a' },
-            { label: 'Super Admins', value: overview.totalAdmins || 0, color: '#172033' },
-        ]
-    }, [overview])
-
-    const platformMix = useMemo(() => {
-        if (!overview) return []
-        return [
-            { label: 'Active Organizations', value: overview.activeOrganizations || 0, color: '#16a36a' },
-            { label: 'Suspended Organizations', value: overview.suspendedOrganizations || 0, color: '#e34d59' },
-            { label: 'Active Projects', value: overview.activeProjects || 0, color: '#6255e7' },
-            { label: 'Completed Projects', value: overview.completedProjects || 0, color: '#4779f5' },
-        ]
-    }, [overview])
+    }, [loadDashboard])
 
     if (loading && !overview) {
         return <LoadingSkeleton rows={6} />
@@ -79,150 +48,104 @@ export default function PlatformDashboardPage() {
 
     return (
         <>
-            <section className="psa-welcome-banner">
+            <section className="psa-welcome-banner" style={{ position: 'relative', overflow: 'hidden' }}>
                 <div>
                     <h1>Welcome back, Super Admin!</h1>
-                    <p>Monitor and manage your entire WorkflowX platform from one place.</p>
+                    <p>Here&apos;s what&apos;s happening across WorkflowX today.</p>
                 </div>
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
                     <span className="psa-status-pill">
                         <span className="psa-status-dot" />
-                        Platform Operational
+                        Platform Healthy
                     </span>
-                    <small style={{ color: '#cbd5e1', fontSize: 12 }}>
-                        {new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })}
-                    </small>
+                    <svg width="64" height="64" viewBox="0 0 64 64" fill="none" aria-hidden="true" style={{ opacity: 0.92 }}>
+                        <circle cx="32" cy="32" r="30" fill="rgba(255,255,255,0.10)" />
+                        <path d="M32 12L48 19V31C48 41.5 41.2 50.8 32 54C22.8 50.8 16 41.5 16 31V19L32 12Z" fill="rgba(255,255,255,0.18)" stroke="#ffffff" strokeWidth="2.2" />
+                        <path d="M25.5 32.5L30 37L39 27.5" stroke="#ffffff" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
                 </div>
             </section>
 
             {error && <div className="psa-alert error" role="alert">{error}</div>}
 
-            <section className="psa-stats-grid" aria-label="Platform statistics">
-                <StatCard label="Total Organizations" value={Number(overview?.totalOrganizations || 0).toLocaleString()} icon="◩" />
-                <StatCard label="Active Organizations" value={Number(overview?.activeOrganizations || 0).toLocaleString()} icon="✓" />
-                <StatCard label="Total Registered Users" value={Number(overview?.totalUsers || 0).toLocaleString()} icon="◎" />
-                <StatCard label="Active Users" value={Number(overview?.activeUsers ?? overview?.totalUsers ?? 0).toLocaleString()} icon="●" />
-                <StatCard label="Pending Admin Requests" value={Number(pendingRequests.length || 0).toLocaleString()} icon="!" />
-                <StatCard label="Total Projects" value={Number(overview?.totalProjects || 0).toLocaleString()} icon="◫" />
-                <StatCard label="Total Tasks" value={Number(overview?.totalTasks || 0).toLocaleString()} icon="☑" />
-                <StatCard label="Platform Activity Events" value={Number(overview?.totalAuditLogs ?? recentLogs.length ?? 0).toLocaleString()} icon="⚡" />
-            </section>
-
-            <section className="psa-card">
-                <div className="psa-page-header" style={{ marginBottom: 14 }}>
-                    <div>
-                        <strong style={{ fontSize: 16 }}>Quick Actions</strong>
-                        <p>Jump directly to key platform governance workflows.</p>
-                    </div>
-                </div>
-                <div className="psa-actions-row">
-                    <Link to="/platform/organizations/create" className="psa-btn psa-btn-primary">+ Create Organization</Link>
-                    <Link to="/platform/organizations" className="psa-btn psa-btn-secondary">View Organizations</Link>
-                    <Link to="/platform/admin-requests" className="psa-btn psa-btn-secondary">Review Admin Requests</Link>
-                    <Link to="/platform/reports" className="psa-btn psa-btn-secondary">View Platform Reports</Link>
-                    <Link to="/platform/settings" className="psa-btn psa-btn-secondary">Manage System Settings</Link>
-                </div>
-            </section>
-
-            <section className="psa-card">
-                <div className="psa-page-header" style={{ marginBottom: 14 }}>
-                    <div>
-                        <strong style={{ fontSize: 16 }}>Platform Analytics</strong>
-                        <p>Live distribution across organizations, roles, and project execution.</p>
-                    </div>
-                    <div className="psa-actions-row">
-                        {TIME_RANGES.map((item) => (
-                            <button
-                                key={item.key}
-                                type="button"
-                                className={`psa-btn ${range === item.key ? 'psa-btn-primary' : 'psa-btn-secondary'}`}
-                                onClick={() => setRange(item.key)}
-                            >
-                                {item.label}
-                            </button>
-                        ))}
-                    </div>
-                </div>
-                <div className="psa-grid-2">
-                    <SimpleBarChart
-                        title="User Distribution by Role"
-                        subtitle="Verified accounts across all organizations"
-                        items={roleDistribution}
-                    />
-                    <SimpleBarChart
-                        title="Organizations & Projects Health"
-                        subtitle="Active vs suspended tenants and project completion"
-                        items={platformMix}
-                    />
-                </div>
+            <section className="psa-stats-4" aria-label="Platform statistics">
+                <StatCard label="Total Organizations" value={Number(overview?.totalOrganizations || 0).toLocaleString()} icon={<Icon name="organizations" size={18} />} />
+                <StatCard label="Total Users" value={Number(overview?.totalUsers || 0).toLocaleString()} icon={<Icon name="users" size={18} />} />
+                <StatCard label="Active Organizations" value={Number(overview?.activeOrganizations || 0).toLocaleString()} icon={<Icon name="audit" size={18} />} />
+                <StatCard label="Pending Requests" value={Number(pendingCount || 0).toLocaleString()} icon={<Icon name="requests" size={18} />} />
             </section>
 
             <div className="psa-grid-2">
                 <section className="psa-card">
-                    <div className="psa-page-header" style={{ marginBottom: 12 }}>
+                    <div className="psa-page-header" style={{ marginBottom: 14 }}>
                         <div>
-                            <strong style={{ fontSize: 15 }}>Recent Organizations</strong>
-                            <p>Newest tenant workspaces registered on WorkflowX.</p>
+                            <strong style={{ fontSize: 16 }}>Recent Activity</strong>
+                            <p>Latest platform-level events across WorkflowX.</p>
                         </div>
-                        <Link to="/platform/organizations" className="psa-btn psa-btn-secondary">All Orgs</Link>
+                        <Link to="/platform/audit-logs" className="psa-btn psa-btn-secondary">View All</Link>
                     </div>
-                    <div className="psa-table-wrap">
-                        <table className="psa-table">
-                            <thead>
-                                <tr>
-                                    <th>Organization</th>
-                                    <th>Status</th>
-                                    <th>Created</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {(overview?.recentOrganizations || []).length === 0 ? (
-                                    <tr><td colSpan={3}>No organizations registered yet.</td></tr>
-                                ) : (overview?.recentOrganizations || []).map((org) => (
-                                    <tr key={org.id}>
-                                        <td>
-                                            <Link to={`/platform/organizations/${org.id}`} style={{ fontWeight: 600, color: 'var(--psa-primary)', textDecoration: 'none' }}>
-                                                {org.name}
-                                            </Link>
-                                        </td>
-                                        <td><StatusBadge status={org.status || 'ACTIVE'} /></td>
-                                        <td>{new Date(org.createdAt).toLocaleDateString()}</td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
+                    {recentLogs.length === 0 ? (
+                        <p style={{ fontSize: 13.5, color: 'var(--psa-muted)' }}>No recent platform events yet.</p>
+                    ) : (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                            {recentLogs.map((log) => (
+                                <div key={log.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingBottom: 10, borderBottom: '1px solid var(--psa-border)' }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                                        <span className="psa-stat-icon" style={{ width: 32, height: 32, borderRadius: 8, flexShrink: 0 }}>
+                                            <Icon name="audit" size={15} />
+                                        </span>
+                                        <div style={{ minWidth: 0 }}>
+                                            <strong style={{ display: 'block', fontSize: 13.5 }}>{log.action}</strong>
+                                            <small style={{ color: 'var(--psa-muted)' }}>
+                                                {log.actorName || log.actorEmail || 'System'} · {log.resourceType}
+                                            </small>
+                                        </div>
+                                    </div>
+                                    <small style={{ color: 'var(--psa-muted)', whiteSpace: 'nowrap' }}>
+                                        {new Date(log.createdAt).toLocaleDateString()}
+                                    </small>
+                                </div>
+                            ))}
+                        </div>
+                    )}
                 </section>
 
                 <section className="psa-card">
-                    <div className="psa-page-header" style={{ marginBottom: 12 }}>
+                    <div className="psa-page-header" style={{ marginBottom: 14 }}>
                         <div>
-                            <strong style={{ fontSize: 15 }}>Recent Platform Activity</strong>
-                            <p>Latest audited administrative actions.</p>
+                            <strong style={{ fontSize: 16 }}>Quick Actions</strong>
+                            <p>Common administrative workflows.</p>
                         </div>
-                        <Link to="/platform/audit-logs" className="psa-btn psa-btn-secondary">Audit Logs</Link>
                     </div>
-                    <div className="psa-table-wrap">
-                        <table className="psa-table">
-                            <thead>
-                                <tr>
-                                    <th>Action</th>
-                                    <th>Actor</th>
-                                    <th>Time</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {recentLogs.length === 0 ? (
-                                    <tr><td colSpan={3}>No recent activity logs.</td></tr>
-                                ) : recentLogs.map((log) => (
-                                    <tr key={log.id}>
-                                        <td><strong>{log.action}</strong></td>
-                                        <td>{log.actorName || log.actorEmail || 'System'}</td>
-                                        <td>{new Date(log.createdAt).toLocaleString()}</td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
+                    <div className="psa-form-grid">
+                        <Link to="/platform/organizations/create" className="psa-quick-card">
+                            <span className="psa-stat-icon"><Icon name="plus" size={18} /></span>
+                            <div>
+                                <strong style={{ display: 'block', fontSize: 13.5 }}>Create Organization</strong>
+                                <small style={{ color: 'var(--psa-muted)' }}>Provision tenant &amp; invite admin</small>
+                            </div>
+                        </Link>
+                        <Link to="/platform/admin-requests" className="psa-quick-card">
+                            <span className="psa-stat-icon"><Icon name="requests" size={18} /></span>
+                            <div>
+                                <strong style={{ display: 'block', fontSize: 13.5 }}>View Admin Requests</strong>
+                                <small style={{ color: 'var(--psa-muted)' }}>Review pending approvals</small>
+                            </div>
+                        </Link>
+                        <Link to="/platform/organizations" className="psa-quick-card">
+                            <span className="psa-stat-icon"><Icon name="organizations" size={18} /></span>
+                            <div>
+                                <strong style={{ display: 'block', fontSize: 13.5 }}>Manage Organizations</strong>
+                                <small style={{ color: 'var(--psa-muted)' }}>Inspect &amp; govern tenants</small>
+                            </div>
+                        </Link>
+                        <Link to="/platform/reports" className="psa-quick-card">
+                            <span className="psa-stat-icon"><Icon name="reports" size={18} /></span>
+                            <div>
+                                <strong style={{ display: 'block', fontSize: 13.5 }}>View Reports</strong>
+                                <small style={{ color: 'var(--psa-muted)' }}>Export CSV &amp; summaries</small>
+                            </div>
+                        </Link>
                     </div>
                 </section>
             </div>

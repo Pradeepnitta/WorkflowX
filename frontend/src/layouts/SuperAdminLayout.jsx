@@ -4,18 +4,19 @@ import { getCurrentUser, logout } from '../services/authService.js'
 import { getOrgAdminRequests } from '../services/systemAdminService.js'
 import { getNotifications } from '../services/notificationService.js'
 import { getUserInitials } from '../constants/avatarOptions.js'
+import { Icon } from '../components/platform/PlatformIcons.jsx'
 import '../styles/platformAdmin.css'
 
 const NAV_ITEMS = [
-    { to: '/platform/dashboard', label: 'Overview', icon: '◫' },
-    { to: '/platform/organizations', label: 'Organizations', icon: '◩' },
-    { to: '/platform/admin-requests', label: 'Admin Requests', icon: '✓', badgeKey: 'pendingRequests' },
-    { to: '/platform/users', label: 'Users', icon: '◎' },
-    { to: '/platform/analytics', label: 'Analytics', icon: '◔' },
-    { to: '/platform/reports', label: 'Reports', icon: '▤' },
-    { to: '/platform/audit-logs', label: 'Audit Logs', icon: '☰' },
-    { to: '/platform/settings', label: 'System Settings', icon: '⚙' },
-    { to: '/platform/notifications', label: 'Notifications', icon: '🔔', badgeKey: 'unreadNotifications' },
+    { to: '/platform/dashboard', label: 'Dashboard', icon: 'dashboard' },
+    { to: '/platform/organizations', label: 'Organizations', icon: 'organizations' },
+    { to: '/platform/admin-requests', label: 'Admin Requests', icon: 'requests', badgeKey: 'pendingRequests' },
+    { to: '/platform/users', label: 'Users', icon: 'users' },
+    { to: '/platform/analytics', label: 'Analytics', icon: 'analytics' },
+    { to: '/platform/reports', label: 'Reports', icon: 'reports' },
+    { to: '/platform/settings', label: 'System Settings', icon: 'settings' },
+    { to: '/platform/audit-logs', label: 'Audit Logs', icon: 'audit' },
+    { to: '/platform/notifications', label: 'Notifications', icon: 'notifications', badgeKey: 'unreadNotifications' },
 ]
 
 function resolveBreadcrumb(pathname) {
@@ -24,16 +25,16 @@ function resolveBreadcrumb(pathname) {
     if (pathname.startsWith('/platform/organizations/')) return 'Organizations / Details'
     if (pathname.startsWith('/platform/organizations')) return 'Organizations'
     if (pathname.startsWith('/platform/admin-requests/')) return 'Admin Requests / Details'
-    if (pathname.startsWith('/platform/admin-requests')) return 'Organization Admin Requests'
+    if (pathname.startsWith('/platform/admin-requests')) return 'Admin Requests'
     if (pathname.startsWith('/platform/users/')) return 'Users / Profile'
-    if (pathname.startsWith('/platform/users')) return 'Platform Users'
-    if (pathname.startsWith('/platform/analytics')) return 'Platform Analytics'
-    if (pathname.startsWith('/platform/reports')) return 'Platform Reports'
+    if (pathname.startsWith('/platform/users')) return 'Users'
+    if (pathname.startsWith('/platform/analytics')) return 'Analytics'
+    if (pathname.startsWith('/platform/reports')) return 'Reports'
     if (pathname.startsWith('/platform/audit-logs') || pathname.startsWith('/platform/activity-logs')) return 'Audit Logs'
     if (pathname.startsWith('/platform/settings')) return 'System Settings'
     if (pathname.startsWith('/platform/notifications')) return 'Notifications'
     if (pathname.startsWith('/platform/profile')) return 'Profile & Security'
-    return 'Dashboard Overview'
+    return 'Dashboard'
 }
 
 export default function SuperAdminLayout() {
@@ -121,8 +122,8 @@ export default function SuperAdminLayout() {
                         <span className="psa-brand-mark">W</span>
                         {!collapsed && (
                             <div className="psa-brand-text">
-                                <strong>WorkFlowX</strong>
-                                <span>Platform Super Admin</span>
+                                <strong>WorkflowX</strong>
+                                <span>Super Admin</span>
                             </div>
                         )}
                     </div>
@@ -139,7 +140,7 @@ export default function SuperAdminLayout() {
                                     title={collapsed ? item.label : undefined}
                                 >
                                     <span className="psa-nav-left">
-                                        <span aria-hidden="true">{item.icon}</span>
+                                        <Icon name={item.icon} size={18} />
                                         {!collapsed && <span>{item.label}</span>}
                                     </span>
                                     {!collapsed && count > 0 && <span className="psa-nav-badge">{count}</span>}
@@ -156,8 +157,19 @@ export default function SuperAdminLayout() {
                         className={({ isActive }) => `psa-nav-item ${isActive ? 'active' : ''}`}
                     >
                         <span className="psa-nav-left">
-                            <span aria-hidden="true">👤</span>
-                            {!collapsed && <span>{user?.name || 'Super Admin'}</span>}
+                            <span className="psa-avatar" style={{ width: 30, height: 30, borderRadius: '999px', fontSize: 11 }}>
+                                {getUserInitials(user?.name || 'SA')}
+                            </span>
+                            {!collapsed && (
+                                <span style={{ minWidth: 0 }}>
+                                    <strong style={{ display: 'block', fontSize: 12.5, color: '#fff', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                        {user?.name || 'Super Admin'}
+                                    </strong>
+                                    <small style={{ display: 'block', fontSize: 11, color: '#94a3b8', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                        {user?.email || ''}
+                                    </small>
+                                </span>
+                            )}
                         </span>
                     </NavLink>
                     <button
@@ -167,7 +179,7 @@ export default function SuperAdminLayout() {
                         onClick={handleSignOut}
                     >
                         <span className="psa-nav-left">
-                            <span aria-hidden="true">↪</span>
+                            <Icon name="logout" size={18} />
                             {!collapsed && <span>Sign Out</span>}
                         </span>
                     </button>
@@ -189,7 +201,7 @@ export default function SuperAdminLayout() {
                                 }
                             }}
                         >
-                            ☰
+                            <Icon name="menu" size={18} />
                         </button>
                         <div className="psa-breadcrumbs" aria-label="Breadcrumb">
                             <span>Platform</span>
@@ -213,7 +225,7 @@ export default function SuperAdminLayout() {
                         </form>
 
                         <Link to="/platform/notifications" className="psa-icon-btn" aria-label="Notifications">
-                            🔔
+                            <Icon name="notifications" size={18} />
                             {unreadNotifications > 0 && <span className="psa-notif-dot">{unreadNotifications}</span>}
                         </Link>
 
@@ -224,11 +236,12 @@ export default function SuperAdminLayout() {
                                 onClick={() => setProfileMenuOpen((v) => !v)}
                                 aria-expanded={profileMenuOpen}
                             >
-                                <span className="psa-avatar">{getUserInitials(user?.name || 'SA')}</span>
+                                <span className="psa-avatar" style={{ borderRadius: '999px' }}>{getUserInitials(user?.name || 'SA')}</span>
                                 <div className="psa-profile-meta">
                                     <strong>{user?.name || 'Super Admin'}</strong>
-                                    <small>PLATFORM_SUPER_ADMIN</small>
+                                    <small>Super Admin</small>
                                 </div>
+                                <Icon name="chevron-down" size={15} />
                             </button>
 
                             {profileMenuOpen && (
