@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { query, withTransaction } from '../config/db.js'
 import { ensureOrgAdminInvitationTable } from './orgAdminInvitationRepository.js'
+import { ensureOrganizationPlatformColumns } from './systemAdminRepository.js'
 
 let requestTableEnsured = false
 
@@ -68,6 +69,7 @@ function mapRequestRow(row) {
 }
 
 export async function findOrganizationByIdentifier(identifier) {
+    await ensureOrganizationPlatformColumns()
     const raw = typeof identifier === 'string' ? identifier.trim() : ''
     if (!raw) return null
     const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i

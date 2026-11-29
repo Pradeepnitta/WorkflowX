@@ -20,9 +20,12 @@ export function resolveDatabaseUrl() {
 
 const globalForDb = globalThis
 
+const dbUrl = resolveDatabaseUrl() || ''
+const isLocalDb = (dbUrl.includes('localhost') || dbUrl.includes('127.0.0.1')) && !dbUrl.includes('sslmode=require')
+
 export const pool = globalForDb.workflowxPool ?? new Pool({
-    connectionString: resolveDatabaseUrl(),
-    ssl: { rejectUnauthorized: false },
+    connectionString: dbUrl,
+    ssl: isLocalDb ? false : { rejectUnauthorized: false },
     max: 10,
     idleTimeoutMillis: 30000,
     connectionTimeoutMillis: 25000,

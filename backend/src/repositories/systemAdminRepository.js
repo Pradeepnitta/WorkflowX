@@ -2,6 +2,25 @@ import { query, withTransaction } from '../config/db.js'
 import { randomUUID } from 'node:crypto'
 
 const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+let orgColumnsEnsured = false
+
+export async function ensureOrganizationPlatformColumns() {
+    if (orgColumnsEnsured) return
+    await query(`
+        ALTER TABLE "Organization" ADD COLUMN IF NOT EXISTS slug TEXT;
+        ALTER TABLE "Organization" ADD COLUMN IF NOT EXISTS email TEXT;
+        ALTER TABLE "Organization" ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'ACTIVE';
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_organization_slug_unique
+            ON "Organization"(LOWER(slug)) WHERE slug IS NOT NULL;
+    `)
+    await query(`
+        UPDATE "Organization"
+        SET slug = LOWER(REGEXP_REPLACE(COALESCE(NULLIF(TRIM(name), ''), 'org'), '[^a-zA-Z0-9]+', '-', 'g'))
+                   || '-' || SUBSTRING(id::text FROM 1 FOR 6)
+        WHERE slug IS NULL OR TRIM(slug) = ''
+    `).catch(() => {})
+    orgColumnsEnsured = true
+}
 const accountFields = {
     name: 'name',
     email: 'email',
@@ -32,6 +51,7 @@ export async function assertSystemAdmin(actorUserId) {
 }
 
 export async function getGlobalOverview({ registeredSince }) {
+    await ensureOrganizationPlatformColumns()
     const result = await query(
         `SELECT
             (SELECT COUNT(*)::int FROM "Organization") AS "totalOrganizations",
@@ -123,10 +143,11 @@ export async function listUsers({ search, role, accountStatus, limit, offset }) 
     }
 
     const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''
+    const countValues = [...values]
     const countResult = await query(
         `SELECT COUNT(DISTINCT u.id)::int AS count
          FROM "User" u ${where}`,
-        values
+        countValues
     )
     const limitParameter = addValue(limit)
     const offsetParameter = addValue(offset)
@@ -285,12 +306,13 @@ export async function listAuditLogs({ search, action, resourceType, from, to, li
     }
 
     const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''
+    const countValues = [...values]
     const countPromise = query(
         `SELECT COUNT(*)::int AS count
          FROM "AuditLog" log
          LEFT JOIN "User" actor ON actor.id = log."actorUserId"
          ${where}`,
-        values
+        countValues
     )
     const limitParam = addValue(limit)
     const offsetParam = addValue(offset)
@@ -310,6 +332,7 @@ export async function listAuditLogs({ search, action, resourceType, from, to, li
 }
 
 export async function listOrganizations({ search = '', status = '', sort = 'NEWEST', limit = 50, offset = 0 }) {
+    await ensureOrganizationPlatformColumns()
     const conditions = []
     const values = []
     const addValue = (val) => {
@@ -330,7 +353,8 @@ export async function listOrganizations({ search = '', status = '', sort = 'NEWE
             ? 'o."createdAt" ASC'
             : 'o."createdAt" DESC'
 
-    const countRes = await query(`SELECT COUNT(*)::int AS count FROM "Organization" o ${where}`, values)
+    const countValues = [...values]
+    const countRes = await query(`SELECT COUNT(*)::int AS count FROM "Organization" o ${where}`, countValues)
     const limitParam = addValue(limit)
     const offsetParam = addValue(offset)
     const res = await query(
@@ -363,6 +387,7 @@ export async function createOrganization({
     initialAdminEmail,
     initialAdminPasswordHash,
 }) {
+    await ensureOrganizationPlatformColumns()
     return withTransaction(async (client) => {
         await assertAdminWithClient(client, actorUserId)
 
@@ -435,6 +460,7 @@ export async function createOrganization({
 export async function getOrganizationDetails({ actorUserId, organizationId }) {
     if (!uuidRegex.test(organizationId || '')) throw serviceError('Organization ID must be valid', 400)
     await assertSystemAdmin(actorUserId)
+    await ensureOrganizationPlatformColumns()
 
     const orgRes = await query(`SELECT * FROM "Organization" WHERE id = $1 LIMIT 1`, [organizationId])
     const organization = orgRes.rows[0]
@@ -515,6 +541,7 @@ export async function getOrganizationDetails({ actorUserId, organizationId }) {
 
 export async function updateOrganization({ actorUserId, organizationId, changes }) {
     if (!uuidRegex.test(organizationId || '')) throw serviceError('Organization ID must be valid', 400)
+    await ensureOrganizationPlatformColumns()
     return withTransaction(async (client) => {
         await assertAdminWithClient(client, actorUserId)
 
