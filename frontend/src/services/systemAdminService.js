@@ -42,9 +42,29 @@ export async function getSystemAdminOrganizations(filters = {}) {
 }
 
 export async function createSystemAdminOrganization(input) {
-    return authenticatedRequest('/api/admin/organizations', {
+    return authenticatedRequest('/api/platform/organizations', {
         method: 'POST',
         body: JSON.stringify(input),
+    })
+}
+
+export async function inviteOrganizationAdmin(organizationId, input) {
+    return authenticatedRequest(`/api/platform/organizations/${encodeURIComponent(organizationId)}/admin-invitations`, {
+        method: 'POST',
+        body: JSON.stringify(input),
+    })
+}
+
+export async function resendOrganizationAdminInvitation(invitationId) {
+    return authenticatedRequest('/api/platform/admin-invitations/resend', {
+        method: 'POST',
+        body: JSON.stringify({ invitationId }),
+    })
+}
+
+export async function revokeOrganizationAdminInvitation(invitationId) {
+    return authenticatedRequest(`/api/platform/admin-invitations/${encodeURIComponent(invitationId)}/revoke`, {
+        method: 'POST',
     })
 }
 

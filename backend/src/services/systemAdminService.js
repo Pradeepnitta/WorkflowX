@@ -1,6 +1,8 @@
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { hashPassword } from '../utils/password.js'
 import { createOrgAdminInvitationToken } from '../utils/orgAdminInvite.js'
+import * as orgAdminInvitationRepository from '../repositories/orgAdminInvitationRepository.js'
+import { sendOrgAdminInvitationEmail } from './mailService.js'
 import { markOrganizationStatus, markUserAccountStatus } from '../middleware/authenticate.js'
 
 const allowedOrgStatuses = new Set(['ACTIVE', 'SUSPENDED', 'PENDING'])
@@ -159,13 +161,27 @@ export function createSystemAdminService(systemAdminRepository) {
             const status = typeof input.status === 'string' ? input.status.trim().toUpperCase() : ''
             const sort = typeof input.sort === 'string' ? input.sort.trim().toUpperCase() : 'NEWEST'
             if (status && !allowedOrgStatuses.has(status)) throw serviceError('Invalid organization status filter', 400)
-            return systemAdminRepository.listOrganizations({
+            const result = await systemAdminRepository.listOrganizations({
                 search,
                 status,
                 sort,
                 limit: pageSize(input.limit, 50),
                 offset: pageOffset(input.offset),
             })
+            if (Array.isArray(result?.items) && result.items.length > 0) {
+                try {
+                    const orgIds = result.items.map((item) => item.id).filter((id) => uuidPattern.test(id || ''))
+                    const latest = await orgAdminInvitationRepository.listLatestInvitationsByOrganizationIds(orgIds)
+                    const byOrg = new Map(latest.map((inv) => [inv.organizationId, inv]))
+                    result.items = result.items.map((item) => ({
+                        ...item,
+                        latestInvitation: byOrg.get(item.id) || null,
+                    }))
+                } catch {
+                    // Gracefully ignore when running with mocked repositories without SQL DB
+                }
+            }
+            return result
         },
 
         async createOrganization(actorUserId, input = {}) {
@@ -188,8 +204,6 @@ export function createSystemAdminService(systemAdminRepository) {
                 throw serviceError('Initial Organization Admin email must be valid', 400)
             }
 
-            const initialAdminPasswordHash = initialAdminEmail ? 'INVITED_MEMBER' : null
-
             const result = await systemAdminRepository.createOrganization({
                 actorUserId,
                 name,
@@ -197,35 +211,158 @@ export function createSystemAdminService(systemAdminRepository) {
                 email: email || null,
                 description,
                 status,
-                initialAdminName,
-                initialAdminEmail: initialAdminEmail || null,
-                initialAdminPasswordHash,
+                initialAdminName: '',
+                initialAdminEmail: null,
+                initialAdminPasswordHash: null,
             })
             if (result?.organization?.id) {
                 markOrganizationStatus(result.organization.id, result.organization.status)
             }
-            if (result?.organization?.id && initialAdminEmail && process.env.ORG_ADMIN_INVITATION_SECRET) {
-                const invitation = createOrgAdminInvitationToken({
+            if (result?.organization?.id && initialAdminEmail && (process.env.ORG_ADMIN_INVITATION_SECRET || process.env.NODE_ENV === 'production')) {
+                const inviteId = randomUUID()
+                const { token, tokenHash, jti, expiresAt, expiresInLabel } = createOrgAdminInvitationToken({
+                    invitationId: inviteId,
                     organizationId: result.organization.id,
                     organizationName: result.organization.name,
                     email: initialAdminEmail,
                     name: initialAdminName || 'Organization Admin',
                 })
+                const invitationRecord = await orgAdminInvitationRepository.createInvitationRecord({
+                    id: inviteId,
+                    organizationId: result.organization.id,
+                    email: initialAdminEmail,
+                    recipientName: initialAdminName || 'Organization Admin',
+                    tokenHash,
+                    tokenJti: jti,
+                    expiresAt,
+                    createdBy: actorUserId,
+                })
+                const baseUrl = String(process.env.FRONTEND_URL || process.env.CLIENT_URL || 'http://localhost:5173').replace(/\/+$/, '')
+                const invitePath = `/org/accept-invite/${encodeURIComponent(token)}`
+                const inviteUrl = `${baseUrl}${invitePath}`
+                let deliveryStatus = 'SENT'
+                let deliveryError = null
+                try {
+                    await sendOrgAdminInvitationEmail({
+                        to: initialAdminEmail,
+                        recipientName: initialAdminName || 'Organization Admin',
+                        organizationName: result.organization.name,
+                        inviteUrl,
+                        expiresInLabel,
+                    })
+                } catch (err) {
+                    deliveryStatus = 'FAILED'
+                    deliveryError = err?.message || 'Email delivery failed'
+                }
                 return {
                     ...result,
                     invitation: {
-                        expiresAt: invitation.expiresAt,
-                        invitePath: `/register?invite=${encodeURIComponent(invitation.token)}`,
+                        ...invitationRecord,
+                        invitePath,
+                        deliveryStatus,
+                        deliveryError,
                     },
                 }
             }
             return result
         },
 
+        async listOrganizationAdminInvitations(actorUserId, organizationId) {
+            await requireAdmin(actorUserId)
+            if (!uuidPattern.test(organizationId || '')) throw serviceError('Organization ID must be valid', 400)
+            return orgAdminInvitationRepository.listInvitationsForOrganization(organizationId)
+        },
+
+        async inviteOrganizationAdmin(actorUserId, organizationId, input = {}) {
+            await requireAdmin(actorUserId)
+            if (!uuidPattern.test(organizationId || '')) throw serviceError('Organization ID must be valid', 400)
+            const email = typeof input.email === 'string' ? input.email.trim().toLowerCase() : ''
+            const name = typeof input.name === 'string' ? input.name.trim() : ''
+            if (!emailPattern.test(email)) throw serviceError('Valid Organization Admin email is required', 400)
+
+            const details = await systemAdminRepository.getOrganizationDetails({ actorUserId, organizationId })
+            const organization = details.organization
+            const inviteId = randomUUID()
+            const { token, tokenHash, jti, expiresAt, expiresInLabel } = createOrgAdminInvitationToken({
+                invitationId: inviteId,
+                organizationId: organization.id,
+                organizationName: organization.name,
+                email,
+                name: name || 'Organization Admin',
+            })
+            const invitationRecord = await orgAdminInvitationRepository.createInvitationRecord({
+                id: inviteId,
+                organizationId: organization.id,
+                email,
+                recipientName: name || 'Organization Admin',
+                tokenHash,
+                tokenJti: jti,
+                expiresAt,
+                createdBy: actorUserId,
+            })
+            const baseUrl = String(process.env.FRONTEND_URL || process.env.CLIENT_URL || 'http://localhost:5173').replace(/\/+$/, '')
+            const invitePath = `/org/accept-invite/${encodeURIComponent(token)}`
+            const inviteUrl = `${baseUrl}${invitePath}`
+            let deliveryStatus = 'SENT'
+            let deliveryError = null
+            try {
+                await sendOrgAdminInvitationEmail({
+                    to: email,
+                    recipientName: name || 'Organization Admin',
+                    organizationName: organization.name,
+                    inviteUrl,
+                    expiresInLabel,
+                })
+            } catch (err) {
+                deliveryStatus = 'FAILED'
+                deliveryError = err?.message || 'Email delivery failed'
+            }
+            return {
+                invitation: {
+                    ...invitationRecord,
+                    invitePath,
+                    deliveryStatus,
+                    deliveryError,
+                },
+            }
+        },
+
+        async resendOrganizationAdminInvitation(actorUserId, invitationId) {
+            await requireAdmin(actorUserId)
+            if (!uuidPattern.test(invitationId || '')) throw serviceError('Invitation ID must be valid', 400)
+            const existing = await orgAdminInvitationRepository.findInvitationById(invitationId)
+            if (!existing) throw serviceError('Invitation not found', 404)
+            if (existing.status === 'ACCEPTED') {
+                throw serviceError('Accepted invitations cannot be resent', 409)
+            }
+            const result = await this.inviteOrganizationAdmin(actorUserId, existing.organizationId, {
+                email: existing.email,
+                name: existing.recipientName || 'Organization Admin',
+            })
+            return result
+        },
+
+        async revokeOrganizationAdminInvitation(actorUserId, invitationId) {
+            await requireAdmin(actorUserId)
+            if (!uuidPattern.test(invitationId || '')) throw serviceError('Invitation ID must be valid', 400)
+            const existing = await orgAdminInvitationRepository.findInvitationById(invitationId)
+            if (!existing) throw serviceError('Invitation not found', 404)
+            if (existing.status === 'ACCEPTED') {
+                throw serviceError('Accepted invitations cannot be revoked', 409)
+            }
+            return orgAdminInvitationRepository.markInvitationStatus(invitationId, 'REVOKED', actorUserId)
+        },
+
         async organizationDetails(actorUserId, organizationId) {
             await requireAdmin(actorUserId)
             if (!uuidPattern.test(organizationId || '')) throw serviceError('Organization ID must be valid', 400)
-            return systemAdminRepository.getOrganizationDetails({ actorUserId, organizationId })
+            const details = await systemAdminRepository.getOrganizationDetails({ actorUserId, organizationId })
+            try {
+                const invitations = await orgAdminInvitationRepository.listInvitationsForOrganization(organizationId)
+                return { ...details, invitations }
+            } catch {
+                return details
+            }
         },
 
         async updateOrganization(actorUserId, organizationId, input = {}) {

@@ -41,6 +41,31 @@ export function registerAdminRoutes({ router, adminController }) {
         await adminController.createPlatformOrganization(req, res, user)
     })
 
+    router.post('/api/platform/organizations', async (req, res) => {
+        const user = authenticateRequest(req)
+        await adminController.createPlatformOrganization(req, res, user)
+    })
+
+    router.get('/api/platform/organizations/:organizationId/admin-invitations', async (req, res) => {
+        const user = authenticateRequest(req)
+        await adminController.listOrgAdminInvitations(req, res, user, req.params.organizationId)
+    })
+
+    router.post('/api/platform/organizations/:organizationId/admin-invitations', async (req, res) => {
+        const user = authenticateRequest(req)
+        await adminController.inviteOrgAdmin(req, res, user, req.params.organizationId)
+    })
+
+    router.post('/api/platform/admin-invitations/resend', async (req, res) => {
+        const user = authenticateRequest(req)
+        await adminController.resendOrgAdminInvitation(req, res, user)
+    })
+
+    router.post('/api/platform/admin-invitations/:invitationId/revoke', async (req, res) => {
+        const user = authenticateRequest(req)
+        await adminController.revokeOrgAdminInvitation(req, res, user, req.params.invitationId)
+    })
+
     router.get('/api/admin/organizations/:organizationId', async (req, res) => {
         const user = authenticateRequest(req)
         await adminController.getOrganizationDetails(req, res, user, req.params.organizationId)

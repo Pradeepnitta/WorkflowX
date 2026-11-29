@@ -8,6 +8,9 @@ import {
     getSystemAdminOrganizations,
     getSystemAdminOverview,
     getSystemAdminUsers,
+    inviteOrganizationAdmin,
+    resendOrganizationAdminInvitation,
+    revokeOrganizationAdminInvitation,
     updatePlatformSettings,
     updateSystemAdminOrganization,
     updateSystemAdminUser,
@@ -60,6 +63,10 @@ export default function SystemAdminPage({ initialTab = 'dashboard' }) {
         initialAdminEmail: '',
     })
     const [creatingOrg, setCreatingOrg] = useState(false)
+    const [lastInviteResult, setLastInviteResult] = useState(null)
+    const [inviteForm, setInviteForm] = useState({ name: '', email: '' })
+    const [invitingAdmin, setInvitingAdmin] = useState(false)
+    const [busyInviteId, setBusyInviteId] = useState('')
     const [selectedOrgDetails, setSelectedOrgDetails] = useState(null)
     const [orgDetailsTab, setOrgDetailsTab] = useState('overview')
     const [orgEditForm, setOrgEditForm] = useState({ name: '', slug: '', email: '', description: '', status: 'ACTIVE' })
@@ -183,17 +190,98 @@ export default function SystemAdminPage({ initialTab = 'dashboard' }) {
         if (creatingOrg) return
         setError('')
         setSuccess('')
+        setLastInviteResult(null)
         setCreatingOrg(true)
         try {
             const res = await createSystemAdminOrganization(orgForm)
             setShowCreateOrg(false)
             setOrgForm({ name: '', slug: '', email: '', description: '', initialAdminName: '', initialAdminEmail: '' })
             await Promise.all([loadOrganizations(), loadOverviewAndAudit(0)])
-            setSuccess(`Created organization "${res?.organization?.name || orgForm.name}".`)
+            if (res?.invitation) {
+                setLastInviteResult(res.invitation)
+                if (res.invitation.deliveryStatus === 'FAILED') {
+                    setSuccess(`Created organization "${res?.organization?.name || orgForm.name}". Invitation created, but email delivery failed (${res.invitation.deliveryError || 'SMTP error'}).`)
+                } else {
+                    setSuccess(`Created organization "${res?.organization?.name || orgForm.name}" and sent invitation to ${res.invitation.email}.`)
+                }
+            } else {
+                setSuccess(`Created organization "${res?.organization?.name || orgForm.name}".`)
+            }
         } catch (err) {
             setError(getErrorMessage(err))
         } finally {
             setCreatingOrg(false)
+        }
+    }
+
+    async function handleInviteOrgAdmin(event) {
+        event.preventDefault()
+        if (!selectedOrgDetails?.organization?.id || invitingAdmin) return
+        setInvitingAdmin(true)
+        setError('')
+        setSuccess('')
+        setLastInviteResult(null)
+        try {
+            const res = await inviteOrganizationAdmin(selectedOrgDetails.organization.id, inviteForm)
+            setInviteForm({ name: '', email: '' })
+            await Promise.all([loadOrganizations(), openOrgDetails(selectedOrgDetails.organization.id)])
+            if (res?.invitation) {
+                setLastInviteResult(res.invitation)
+                setSuccess(
+                    res.invitation.deliveryStatus === 'FAILED'
+                        ? `Invitation created for ${res.invitation.email}, but email delivery failed (${res.invitation.deliveryError || 'SMTP error'}).`
+                        : `Invitation sent to ${res.invitation.email}.`
+                )
+            }
+        } catch (err) {
+            setError(getErrorMessage(err))
+        } finally {
+            setInvitingAdmin(false)
+        }
+    }
+
+    async function handleResendInvitation(invitationId) {
+        if (!invitationId || busyInviteId) return
+        setBusyInviteId(invitationId)
+        setError('')
+        setSuccess('')
+        try {
+            const res = await resendOrganizationAdminInvitation(invitationId)
+            await loadOrganizations()
+            if (selectedOrgDetails?.organization?.id) {
+                await openOrgDetails(selectedOrgDetails.organization.id)
+            }
+            if (res?.invitation) {
+                setLastInviteResult(res.invitation)
+                setSuccess(
+                    res.invitation.deliveryStatus === 'FAILED'
+                        ? `Invitation regenerated for ${res.invitation.email}, but email delivery failed.`
+                        : `Resent invitation to ${res.invitation.email}.`
+                )
+            }
+        } catch (err) {
+            setError(getErrorMessage(err))
+        } finally {
+            setBusyInviteId('')
+        }
+    }
+
+    async function handleRevokeInvitation(invitationId) {
+        if (!invitationId || busyInviteId) return
+        setBusyInviteId(invitationId)
+        setError('')
+        setSuccess('')
+        try {
+            await revokeOrganizationAdminInvitation(invitationId)
+            await loadOrganizations()
+            if (selectedOrgDetails?.organization?.id) {
+                await openOrgDetails(selectedOrgDetails.organization.id)
+            }
+            setSuccess('Organization Admin invitation revoked.')
+        } catch (err) {
+            setError(getErrorMessage(err))
+        } finally {
+            setBusyInviteId('')
         }
     }
 
@@ -463,12 +551,24 @@ export default function SystemAdminPage({ initialTab = 'dashboard' }) {
                         <button type="submit" className="secondary-button">Apply</button>
                     </form>
 
+                    {lastInviteResult && (
+                        <div style={{ padding: 12, borderRadius: 10, border: '1px solid #cbd5e1', background: '#f8fafc', marginBottom: 14, fontSize: 13 }}>
+                            <strong>Invitation Status: {lastInviteResult.deliveryStatus || lastInviteResult.status}</strong> · Recipient: {lastInviteResult.email} · Expires: {formatDate(lastInviteResult.expiresAt)}
+                            {lastInviteResult.invitePath && (
+                                <div style={{ marginTop: 6, wordBreak: 'break-all' }}>
+                                    Invite URL: <code>{`${window.location.origin}${lastInviteResult.invitePath}`}</code>
+                                </div>
+                            )}
+                        </div>
+                    )}
+
                     <div className="system-admin-table-wrap">
                         <table className="system-admin-table">
                             <thead>
                                 <tr>
                                     <th>Organization</th>
                                     <th>Status</th>
+                                    <th>Admin Invitation</th>
                                     <th>Users</th>
                                     <th>Projects</th>
                                     <th>Teams</th>
@@ -478,7 +578,7 @@ export default function SystemAdminPage({ initialTab = 'dashboard' }) {
                             </thead>
                             <tbody>
                                 {organizations.length === 0 ? (
-                                    <tr><td colSpan={7}>No matching organizations.</td></tr>
+                                    <tr><td colSpan={8}>No matching organizations.</td></tr>
                                 ) : organizations.map((org) => (
                                     <tr key={org.id}>
                                         <td>
@@ -486,13 +586,34 @@ export default function SystemAdminPage({ initialTab = 'dashboard' }) {
                                             <div style={{ fontSize: 12, color: '#64748b' }}>{org.slug || org.id.slice(0, 8)} · {org.email || 'No email'}</div>
                                         </td>
                                         <td><span className={`system-admin-pill ${String(org.status || 'ACTIVE').toLowerCase()}`}>{org.status || 'ACTIVE'}</span></td>
+                                        <td>
+                                            {org.latestInvitation ? (
+                                                <div style={{ fontSize: 12 }}>
+                                                    <div><strong>{org.latestInvitation.email}</strong></div>
+                                                    <div>
+                                                        <span className={`system-admin-pill ${String(org.latestInvitation.status || 'PENDING').toLowerCase()}`}>{org.latestInvitation.status}</span>
+                                                        {' · '}Exp: {formatDate(org.latestInvitation.expiresAt)}
+                                                    </div>
+                                                </div>
+                                            ) : '—'}
+                                        </td>
                                         <td>{org.memberCount} ({org.adminCount}A)</td>
                                         <td>{org.projectCount}</td>
                                         <td>{org.teamCount}</td>
                                         <td>{org.taskCount}</td>
                                         <td>
-                                            <div style={{ display: 'flex', gap: 6 }}>
+                                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                                                 <button type="button" className="secondary-button" onClick={() => openOrgDetails(org.id)}>Details</button>
+                                                {org.latestInvitation && org.latestInvitation.status !== 'ACCEPTED' && (
+                                                    <button
+                                                        type="button"
+                                                        className="secondary-button"
+                                                        disabled={busyInviteId === org.latestInvitation.id}
+                                                        onClick={() => handleResendInvitation(org.latestInvitation.id)}
+                                                    >
+                                                        Resend
+                                                    </button>
+                                                )}
                                                 <button type="button" className="secondary-button" onClick={() => handleToggleOrgStatus(org)}>
                                                     {org.status === 'SUSPENDED' ? 'Restore' : 'Suspend'}
                                                 </button>
@@ -543,26 +664,92 @@ export default function SystemAdminPage({ initialTab = 'dashboard' }) {
                             )}
 
                             {['admins', 'users', 'managers', 'developers'].includes(orgDetailsTab) && (
-                                <table className="system-admin-table">
-                                    <thead><tr><th>Name</th><th>Email</th><th>Org Role</th><th>Account Status</th></tr></thead>
-                                    <tbody>
-                                        {(orgDetailsTab === 'admins'
-                                            ? selectedOrgDetails.admins
-                                            : orgDetailsTab === 'managers'
-                                                ? selectedOrgDetails.managers
-                                                : orgDetailsTab === 'developers'
-                                                    ? selectedOrgDetails.developers
-                                                    : selectedOrgDetails.members
-                                        ).map((m) => (
-                                            <tr key={m.id}>
-                                                <td>{m.name}</td>
-                                                <td>{m.email}</td>
-                                                <td>{m.role}</td>
-                                                <td>{m.accountStatus}</td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
+                                <>
+                                    <table className="system-admin-table">
+                                        <thead><tr><th>Name</th><th>Email</th><th>Org Role</th><th>Account Status</th></tr></thead>
+                                        <tbody>
+                                            {(orgDetailsTab === 'admins'
+                                                ? selectedOrgDetails.admins
+                                                : orgDetailsTab === 'managers'
+                                                    ? selectedOrgDetails.managers
+                                                    : orgDetailsTab === 'developers'
+                                                        ? selectedOrgDetails.developers
+                                                        : selectedOrgDetails.members
+                                            ).map((m) => (
+                                                <tr key={m.id}>
+                                                    <td>{m.name}</td>
+                                                    <td>{m.email}</td>
+                                                    <td>{m.role}</td>
+                                                    <td>{m.accountStatus}</td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+
+                                    {orgDetailsTab === 'admins' && (
+                                        <div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid #cbd5e1' }}>
+                                            <h4 style={{ margin: '0 0 10px' }}>Organization Admin Invitations</h4>
+                                            <form onSubmit={handleInviteOrgAdmin} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+                                                <input
+                                                    type="text"
+                                                    placeholder="Admin name"
+                                                    value={inviteForm.name}
+                                                    onChange={(e) => setInviteForm((f) => ({ ...f, name: e.target.value }))}
+                                                />
+                                                <input
+                                                    type="email"
+                                                    required
+                                                    placeholder="admin@company.com"
+                                                    value={inviteForm.email}
+                                                    onChange={(e) => setInviteForm((f) => ({ ...f, email: e.target.value }))}
+                                                />
+                                                <button type="submit" className="primary-button" disabled={invitingAdmin}>
+                                                    {invitingAdmin ? 'Sending...' : 'Invite Organization Admin'}
+                                                </button>
+                                            </form>
+
+                                            <table className="system-admin-table">
+                                                <thead><tr><th>Invited Email</th><th>Status</th><th>Created</th><th>Expires</th><th>Actions</th></tr></thead>
+                                                <tbody>
+                                                    {(selectedOrgDetails.invitations || []).length === 0 ? (
+                                                        <tr><td colSpan={5}>No Organization Admin invitations yet.</td></tr>
+                                                    ) : (selectedOrgDetails.invitations || []).map((inv) => (
+                                                        <tr key={inv.id}>
+                                                            <td>{inv.email}</td>
+                                                            <td><span className={`system-admin-pill ${String(inv.status || 'PENDING').toLowerCase()}`}>{inv.status}</span></td>
+                                                            <td>{formatDate(inv.createdAt)}</td>
+                                                            <td>{formatDate(inv.expiresAt)}</td>
+                                                            <td>
+                                                                {inv.status !== 'ACCEPTED' && (
+                                                                    <div style={{ display: 'flex', gap: 6 }}>
+                                                                        <button
+                                                                            type="button"
+                                                                            className="secondary-button"
+                                                                            disabled={busyInviteId === inv.id}
+                                                                            onClick={() => handleResendInvitation(inv.id)}
+                                                                        >
+                                                                            Resend
+                                                                        </button>
+                                                                        {inv.status !== 'REVOKED' && (
+                                                                            <button
+                                                                                type="button"
+                                                                                className="secondary-button"
+                                                                                disabled={busyInviteId === inv.id}
+                                                                                onClick={() => handleRevokeInvitation(inv.id)}
+                                                                            >
+                                                                                Revoke
+                                                                            </button>
+                                                                        )}
+                                                                    </div>
+                                                                )}
+                                                            </td>
+                                                        </tr>
+                                                    ))}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    )}
+                                </>
                             )}
 
                             {orgDetailsTab === 'teams' && (

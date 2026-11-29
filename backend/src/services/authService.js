@@ -2,6 +2,7 @@ import { hashPassword, verifyPassword } from '../utils/password.js'
 import { createAccessToken } from '../utils/token.js'
 import { createRefreshToken, hashRefreshToken } from '../utils/refreshToken.js'
 import { verifyOrgAdminInvitationToken } from '../utils/orgAdminInvite.js'
+import * as orgAdminInvitationRepository from '../repositories/orgAdminInvitationRepository.js'
 import { query } from '../config/db.js'
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -157,37 +158,107 @@ export function createAuthService(userRepository, refreshTokenRepository, otpSer
 
         async verifyOrgAdminInvite(token) {
             const invite = verifyOrgAdminInvitationToken(token)
-            const existingUser = await userRepository.findByEmail(invite.email)
-            if (existingUser && existingUser.passwordHash && existingUser.passwordHash !== 'INVITED_MEMBER') {
-                throw serviceError('This Organization Admin account is already registered. Please sign in.', 409)
+            let record = null
+            try {
+                record = await orgAdminInvitationRepository.findInvitationByTokenHash(invite.tokenHash)
+            } catch {
+                record = null
             }
-            return invite
+
+            if (record) {
+                if (record.organizationId !== invite.organizationId || record.email.toLowerCase() !== invite.email.toLowerCase()) {
+                    throw serviceError('Invitation does not match organization or recipient', 403)
+                }
+                if (record.status === 'ACCEPTED') {
+                    throw serviceError('This Organization Admin invitation has already been used', 409)
+                }
+                if (record.status === 'REVOKED') {
+                    throw serviceError('This Organization Admin invitation has been revoked', 403)
+                }
+                if (record.status === 'EXPIRED' || new Date(record.expiresAt).getTime() <= Date.now()) {
+                    throw serviceError('This Organization Admin invitation has expired', 401)
+                }
+                if (record.organizationStatus && record.organizationStatus !== 'ACTIVE') {
+                    throw serviceError('This organization is not currently active', 403)
+                }
+            } else {
+                const existingUser = await userRepository.findByEmail(invite.email)
+                if (existingUser && existingUser.passwordHash && existingUser.passwordHash !== 'INVITED_MEMBER') {
+                    throw serviceError('This Organization Admin account is already registered. Please sign in.', 409)
+                }
+            }
+
+            return {
+                invitationId: record?.id || invite.invitationId,
+                organizationId: record?.organizationId || invite.organizationId,
+                organizationName: record?.organizationName || invite.organizationName,
+                email: record?.email || invite.email,
+                name: record?.recipientName || invite.name,
+                role: 'ORGANIZATION_ADMIN',
+                expiresAt: record?.expiresAt || invite.expiresAt,
+            }
         },
 
         async acceptOrgAdminInvite(input = {}) {
-            const invite = verifyOrgAdminInvitationToken(input.inviteToken)
-            const name = typeof input.name === 'string' ? input.name.trim() : ''
+            const token = input.inviteToken || input.token
+            const invite = verifyOrgAdminInvitationToken(token)
             const password = typeof input.password === 'string' ? input.password : ''
+            const confirmPassword = input.confirmPassword
+            const requestedName = typeof input.name === 'string' ? input.name.trim() : ''
 
-            if (name.length < 2) throw serviceError('Name must be at least 2 characters', 400)
             if (password.length < 8) throw serviceError('Password must be at least 8 characters', 400)
+            if (confirmPassword !== undefined && password !== confirmPassword) {
+                throw serviceError('Passwords do not match', 400)
+            }
+
+            const passwordHash = await hashPassword(password)
+            let record = null
+            try {
+                record = await orgAdminInvitationRepository.findInvitationByTokenHash(invite.tokenHash)
+            } catch {
+                record = null
+            }
+
+            if (record) {
+                if (record.organizationId !== invite.organizationId || record.email.toLowerCase() !== invite.email.toLowerCase()) {
+                    throw serviceError('Invitation does not match organization or recipient', 403)
+                }
+                if (record.organizationStatus && record.organizationStatus !== 'ACTIVE') {
+                    throw serviceError('This organization is not currently active', 403)
+                }
+                const user = await orgAdminInvitationRepository.acceptInvitationTransaction({
+                    invitationId: record.id,
+                    organizationId: record.organizationId,
+                    email: record.email,
+                    name: requestedName || record.recipientName || 'Organization Admin',
+                    passwordHash,
+                })
+                return {
+                    ...(await createSession(user)),
+                    organization: {
+                        id: record.organizationId,
+                        name: record.organizationName,
+                        role: 'ADMIN',
+                    },
+                }
+            }
 
             const existingUser = await userRepository.findByEmail(invite.email)
             if (existingUser && existingUser.passwordHash && existingUser.passwordHash !== 'INVITED_MEMBER') {
                 throw serviceError('This Organization Admin account is already registered. Please sign in.', 409)
             }
 
-            const passwordHash = await hashPassword(password)
+            const finalName = requestedName || invite.name || 'Organization Admin'
             let user
             if (existingUser) {
                 user = await userRepository.updateProfile({
                     userId: existingUser.id,
-                    name,
+                    name: finalName,
                     passwordHash,
                 })
             } else {
                 user = await userRepository.create({
-                    name,
+                    name: finalName,
                     email: invite.email,
                     passwordHash,
                     systemRole: 'USER',
@@ -201,7 +272,14 @@ export function createAuthService(userRepository, refreshTokenRepository, otpSer
                 [invite.organizationId, user.id, new Date()]
             ).catch(() => {})
 
-            return createSession(user)
+            return {
+                ...(await createSession(user)),
+                organization: {
+                    id: invite.organizationId,
+                    name: invite.organizationName,
+                    role: 'ADMIN',
+                },
+            }
         },
 
         async platformLogin(input) {

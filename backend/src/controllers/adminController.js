@@ -157,5 +157,27 @@ export function createAdminController({ organizationService, systemAdminService,
             const data = await systemAdminService.updatePlatformSettings(user.sub, input)
             sendJson(response, 200, { data })
         },
+
+        async listOrgAdminInvitations(request, response, user, organizationId) {
+            const data = await systemAdminService.listOrganizationAdminInvitations(user.sub, organizationId)
+            sendJson(response, 200, { data })
+        },
+
+        async inviteOrgAdmin(request, response, user, organizationId) {
+            const input = await readBody(request)
+            const data = await systemAdminService.inviteOrganizationAdmin(user.sub, organizationId, input)
+            sendJson(response, 201, { data })
+        },
+
+        async resendOrgAdminInvitation(request, response, user) {
+            const input = await readBody(request)
+            const data = await systemAdminService.resendOrganizationAdminInvitation(user.sub, input.invitationId)
+            sendJson(response, 200, { data })
+        },
+
+        async revokeOrgAdminInvitation(request, response, user, invitationId) {
+            const data = await systemAdminService.revokeOrganizationAdminInvitation(user.sub, invitationId)
+            sendJson(response, 200, { data })
+        },
     }
 }

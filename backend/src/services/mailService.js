@@ -227,3 +227,97 @@ export async function sendOtpEmail({ to, otp, expiresInMinutes = 5 }) {
         }
     }
 }
+
+export async function sendOrgAdminInvitationEmail({
+    to,
+    recipientName,
+    organizationName,
+    inviteUrl,
+    expiresInLabel = '24h',
+}) {
+    reloadEnv()
+
+    const safeOrgName = organizationName || 'your organization'
+    const safeName = recipientName || 'Organization Admin'
+    const subject = `You are invited to manage ${safeOrgName} on WorkFlowX`
+    const htmlContent = `
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <title>WorkFlowX Organization Admin Invitation</title>
+    </head>
+    <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f1f5f9; padding: 24px 12px; margin: 0;">
+      <div style="max-width: 560px; margin: 0 auto; background: #ffffff; border-radius: 14px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 4px 10px rgba(15,23,42,0.06);">
+        <div style="background: linear-gradient(135deg, #0f172a, #1e1b4b); padding: 28px 24px; text-align: center;">
+          <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.5px;">WorkFlow<span style="color: #818cf8;">X</span></h1>
+          <p style="color: #cbd5e1; margin: 6px 0 0; font-size: 13px; font-weight: 500;">Organization Admin Invitation</p>
+        </div>
+        <div style="padding: 32px 28px;">
+          <p style="color: #0f172a; font-size: 16px; font-weight: 600; margin: 0 0 12px;">Hello ${safeName},</p>
+          <p style="color: #334155; font-size: 14px; line-height: 1.65; margin: 0 0 18px;">
+            You have been invited as the <strong>Organization Admin</strong> for <strong>${safeOrgName}</strong> on WorkFlowX.
+            Your invitation is bound to <strong>${to}</strong> and will expire in <strong>${expiresInLabel}</strong>.
+          </p>
+          <div style="text-align: center; margin: 28px 0;">
+            <a href="${inviteUrl}" style="display: inline-block; background: #4f46e5; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 14px; padding: 13px 26px; border-radius: 10px;">
+              Accept Invitation &amp; Set Password
+            </a>
+          </div>
+          <p style="color: #64748b; font-size: 12.5px; line-height: 1.5; margin: 0 0 12px;">
+            If the button above does not work, copy and paste this link into your browser:<br>
+            <a href="${inviteUrl}" style="color: #4f46e5; word-break: break-all;">${inviteUrl}</a>
+          </p>
+          <p style="color: #64748b; font-size: 12px; line-height: 1.5; margin: 20px 0 0; padding-top: 16px; border-top: 1px solid #e2e8f0;">
+            🔒 Security Notice: This invitation link is single-use and expires in ${expiresInLabel}. Never share this link with anyone.
+          </p>
+        </div>
+      </div>
+    </body>
+    </html>
+    `
+
+    const textContent = [
+        `Hello ${safeName},`,
+        ``,
+        `You have been invited as the Organization Admin for ${safeOrgName} on WorkFlowX.`,
+        `Invited email: ${to}`,
+        `Accept your invitation and create your password here:`,
+        inviteUrl,
+        ``,
+        `This single-use invitation expires in ${expiresInLabel}.`,
+    ].join('\n')
+
+    if (process.env.RESEND_API_KEY) {
+        const from = process.env.MAIL_FROM || 'WorkFlowX <onboarding@resend.dev>'
+        const res = await fetch('https://api.resend.com/emails', {
+            method: 'POST',
+            headers: {
+                Authorization: `Bearer ${process.env.RESEND_API_KEY.trim()}`,
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                from,
+                to: [to],
+                subject,
+                html: htmlContent,
+                text: textContent,
+            }),
+        })
+        const data = await res.json()
+        if (!res.ok) throw new Error(data.message || 'Resend delivery failed')
+        return { success: true, messageId: data.id, provider: 'resend' }
+    }
+
+    const transporter = await getTransporter()
+    const fromAddress = process.env.MAIL_FROM || process.env.GMAIL_USER || '"WorkFlowX Security" <noreply@workflowx.dev>'
+    const info = await transporter.sendMail({
+        from: fromAddress,
+        to,
+        subject,
+        text: textContent,
+        html: htmlContent,
+    })
+    return { success: true, messageId: info.messageId, provider: 'smtp' }
+}

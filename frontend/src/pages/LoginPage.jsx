@@ -5,14 +5,18 @@ import AuthShell from '../components/AuthShell.jsx'
 import '../App.css'
 
 function LoginPage({ initialMode = 'workspace' }) {
-    const [email, setEmail] = useState('')
+    const location = useLocation()
+    const activated = Boolean(location.state?.activated)
+    const invitedEmail = location.state?.invitedEmail || ''
+    const invitedOrgName = location.state?.organizationName || ''
+
+    const [email, setEmail] = useState(invitedEmail)
     const [password, setPassword] = useState('')
     const [isSuperAdminLogin, setIsSuperAdminLogin] = useState(initialMode === 'platform')
     const [showPassword, setShowPassword] = useState(false)
     const [isSubmitting, setIsSubmitting] = useState(false)
     const [error, setError] = useState('')
     const navigate = useNavigate()
-    const location = useLocation()
     const destination = location.state?.from?.pathname || '/'
 
     useEffect(() => {
@@ -118,6 +122,11 @@ function LoginPage({ initialMode = 'workspace' }) {
             </div>
 
             <form className="auth-form" onSubmit={submit} aria-labelledby="login-title">
+                {activated && (
+                    <div className="service-success" role="status">
+                        Account activated{invitedOrgName ? ` for ${invitedOrgName}` : ''}. Sign in with your new password.
+                    </div>
+                )}
                 <label className="auth-field" htmlFor="login-email">
                     Email address
                     <input

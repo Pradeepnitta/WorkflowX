@@ -4,6 +4,7 @@ import { ProtectedRoute, PublicRoute } from './routes/ProtectedRoute.jsx'
 import DashboardOverviewPage from './pages/DashboardOverviewPage.jsx'
 import LoginPage from './pages/LoginPage.jsx'
 import RegisterPage from './pages/RegisterPage.jsx'
+import AcceptOrgInvitePage from './pages/AcceptOrgInvitePage.jsx'
 import TasksPage from './pages/TasksPage.jsx'
 import ProjectsPage from './pages/ProjectsPage.jsx'
 import TeamsPage from './pages/TeamsPage.jsx'
@@ -180,6 +181,7 @@ function App() {
                         </PublicRoute>
                     }
                 />
+                <Route path="/org/accept-invite/:token" element={<AcceptOrgInvitePage />} />
 
                 {/* Protected SPA Application Shell Routes */}
                 <Route element={<ProtectedRoute />}>

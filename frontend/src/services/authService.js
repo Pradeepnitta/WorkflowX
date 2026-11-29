@@ -64,6 +64,19 @@ export async function acceptOrgAdminInvite(input) {
     return session
 }
 
+export async function verifyOrganizationAdminInvitation(token) {
+    return request(`/api/auth/organization-admin/verify-invitation/${encodeURIComponent(token)}`, {
+        method: 'GET',
+    })
+}
+
+export async function acceptOrganizationAdminInvitation({ token, name, password, confirmPassword }) {
+    return request('/api/auth/organization-admin/accept-invitation', {
+        method: 'POST',
+        body: JSON.stringify({ token, name, password, confirmPassword }),
+    })
+}
+
 export async function login(input) {
     const session = await request('/api/auth/login', {
         method: 'POST',

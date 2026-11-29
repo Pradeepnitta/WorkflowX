@@ -267,6 +267,7 @@ test('auth service signs, verifies, and accepts Organization Admin invitations',
     const auth = createAuthService(repository)
 
     const { token, expiresAt } = createOrgAdminInvitationToken({
+        invitationId: '22222222-2222-4222-8222-222222222222',
         organizationId: '11111111-1111-4111-8111-111111111111',
         organizationName: 'Acme Corp',
         email: 'orgadmin@acme.com',

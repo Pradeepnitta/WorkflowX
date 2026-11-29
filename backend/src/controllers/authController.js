@@ -20,7 +20,7 @@ export function createAuthController({ authService, sendJson, readBody }) {
 
         async verifyOrgAdminInvite(request, response) {
             const url = new URL(request.url, 'http://localhost')
-            const token = url.searchParams.get('token') || ''
+            const token = request.params?.token || url.searchParams.get('token') || ''
             const result = await authService.verifyOrgAdminInvite(token)
             sendJson(response, 200, { data: result })
         },
