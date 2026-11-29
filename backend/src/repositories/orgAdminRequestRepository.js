@@ -14,8 +14,9 @@ export async function ensureOrgAdminRequestTable() {
             organization_id UUID REFERENCES "Organization"(id) ON DELETE SET NULL,
             organization_slug TEXT,
             organization_name TEXT NOT NULL,
+            organization_details TEXT,
             reason TEXT NOT NULL,
-            status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED', 'EXPIRED')),
+            status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'APPROVED', 'ACTIVATED', 'REJECTED', 'EXPIRED')),
             email_verified BOOLEAN NOT NULL DEFAULT FALSE,
             reviewed_by UUID REFERENCES "User"(id) ON DELETE SET NULL,
             reviewed_at TIMESTAMPTZ,
@@ -25,6 +26,13 @@ export async function ensureOrgAdminRequestTable() {
             created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
             updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
+        ALTER TABLE "OrganizationAdminRequest"
+            ADD COLUMN IF NOT EXISTS organization_details TEXT;
+        ALTER TABLE "OrganizationAdminRequest"
+            DROP CONSTRAINT IF EXISTS "OrganizationAdminRequest_status_check";
+        ALTER TABLE "OrganizationAdminRequest"
+            ADD CONSTRAINT "OrganizationAdminRequest_status_check"
+            CHECK (status IN ('PENDING', 'APPROVED', 'ACTIVATED', 'REJECTED', 'EXPIRED'));
         CREATE INDEX IF NOT EXISTS idx_org_admin_req_status_created
             ON "OrganizationAdminRequest"(status, created_at DESC);
         CREATE INDEX IF NOT EXISTS idx_org_admin_req_email_org
@@ -42,6 +50,7 @@ function mapRequestRow(row) {
         organizationId: row.organization_id || null,
         organizationSlug: row.organization_slug || null,
         organizationName: row.organization_name,
+        organizationDetails: row.organization_details || null,
         resolvedOrganizationName: row.resolved_org_name || null,
         resolvedOrganizationStatus: row.resolved_org_status || null,
         reason: row.reason,
@@ -90,6 +99,7 @@ export async function createAccessRequest({
     organizationId,
     organizationSlug,
     organizationName,
+    organizationDetails,
     reason,
     emailVerified,
 }) {
@@ -100,9 +110,9 @@ export async function createAccessRequest({
         const res = await client.query(
             `INSERT INTO "OrganizationAdminRequest" (
                 id, applicant_name, email, organization_id, organization_slug,
-                organization_name, reason, status, email_verified, created_at, updated_at
+                organization_name, organization_details, reason, status, email_verified, created_at, updated_at
              )
-             VALUES ($1, $2, LOWER($3), $4, $5, $6, $7, 'PENDING', $8, $9, $9)
+             VALUES ($1, $2, LOWER($3), $4, $5, $6, $7, $8, 'PENDING', $9, $10, $10)
              RETURNING *`,
             [
                 id,
@@ -111,6 +121,7 @@ export async function createAccessRequest({
                 organizationId || null,
                 organizationSlug || null,
                 organizationName,
+                organizationDetails || null,
                 reason,
                 Boolean(emailVerified),
                 now,

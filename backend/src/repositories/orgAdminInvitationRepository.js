@@ -258,6 +258,13 @@ export async function acceptInvitationTransaction({
         )
 
         await client.query(
+            `UPDATE "OrganizationAdminRequest"
+             SET status = 'ACTIVATED', updated_at = $3
+             WHERE organization_id = $1 AND LOWER(email) = LOWER($2) AND status = 'APPROVED'`,
+            [organizationId, email, now]
+        ).catch(() => {})
+
+        await client.query(
             `INSERT INTO "AuditLog" (
                 id, "actorUserId", action, "resourceType", "resourceId", result, details, "createdAt"
              )

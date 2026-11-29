@@ -358,7 +358,7 @@ export function createSystemAdminService(systemAdminRepository) {
             await requireAdmin(actorUserId)
             const status = typeof input.status === 'string' ? input.status.trim().toUpperCase() : ''
             const search = typeof input.search === 'string' ? input.search.trim().slice(0, 120) : ''
-            if (status && !['PENDING', 'APPROVED', 'REJECTED', 'EXPIRED'].includes(status)) {
+            if (status && !['PENDING', 'APPROVED', 'ACTIVATED', 'REJECTED', 'EXPIRED'].includes(status)) {
                 throw serviceError('Invalid request status filter', 400)
             }
             return orgAdminRequestRepository.listAccessRequests({
@@ -367,6 +367,14 @@ export function createSystemAdminService(systemAdminRepository) {
                 limit: pageSize(input.limit, 50),
                 offset: pageOffset(input.offset),
             })
+        },
+
+        async getOrgAdminRequestDetails(actorUserId, requestId) {
+            await requireAdmin(actorUserId)
+            if (!uuidPattern.test(requestId || '')) throw serviceError('Request ID must be valid', 400)
+            const request = await orgAdminRequestRepository.findAccessRequestById(requestId)
+            if (!request) throw serviceError('Organization Admin access request not found', 404)
+            return request
         },
 
         async approveOrgAdminRequest(actorUserId, requestId, input = {}) {
@@ -411,7 +419,7 @@ export function createSystemAdminService(systemAdminRepository) {
             })
 
             const baseUrl = String(process.env.FRONTEND_URL || process.env.CLIENT_URL || 'http://localhost:5173').replace(/\/+$/, '')
-            const inviteUrl = `${baseUrl}/org/accept-invite/${encodeURIComponent(token)}`
+            const inviteUrl = `${baseUrl}/org-admin/activate/${encodeURIComponent(token)}`
             let deliveryStatus = 'SENT'
             let deliveryError = null
             try {

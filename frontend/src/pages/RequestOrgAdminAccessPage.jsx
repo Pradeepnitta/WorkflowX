@@ -17,6 +17,7 @@ export default function RequestOrgAdminAccessPage() {
     const [email, setEmail] = useState('')
     const [organizationName, setOrganizationName] = useState('')
     const [organizationIdentifier, setOrganizationIdentifier] = useState('')
+    const [organizationDetails, setOrganizationDetails] = useState('')
     const [reason, setReason] = useState('')
 
     const [otpSent, setOtpSent] = useState(false)
@@ -113,6 +114,7 @@ export default function RequestOrgAdminAccessPage() {
                 email: email.trim(),
                 organizationName: organizationName.trim(),
                 organizationIdentifier: organizationIdentifier.trim() || undefined,
+                organizationDetails: organizationDetails.trim() || undefined,
                 reason: reason.trim(),
                 otp: otpCode,
                 verificationToken,
@@ -292,6 +294,18 @@ export default function RequestOrgAdminAccessPage() {
                                 value={organizationIdentifier}
                                 onChange={(e) => setOrganizationIdentifier(e.target.value)}
                                 placeholder="e.g. acme-engineering"
+                            />
+                        </label>
+
+                        <label className="auth-field" htmlFor="req-org-details">
+                            Organization details
+                            <input
+                                id="req-org-details"
+                                className="auth-control"
+                                type="text"
+                                value={organizationDetails}
+                                onChange={(e) => setOrganizationDetails(e.target.value)}
+                                placeholder="Industry, team size, or company domain"
                             />
                         </label>
 

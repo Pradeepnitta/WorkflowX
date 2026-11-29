@@ -4,6 +4,7 @@ import { createRefreshToken, hashRefreshToken } from '../utils/refreshToken.js'
 import { verifyOrgAdminInvitationToken } from '../utils/orgAdminInvite.js'
 import * as orgAdminInvitationRepository from '../repositories/orgAdminInvitationRepository.js'
 import * as orgAdminRequestRepository from '../repositories/orgAdminRequestRepository.js'
+import { sendOrgAdminActivationSuccessEmail, sendOrgAdminRequestReceivedEmail } from './mailService.js'
 import { query } from '../config/db.js'
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -164,6 +165,9 @@ export function createAuthService(userRepository, refreshTokenRepository, otpSer
             const organizationIdentifier = typeof input.organizationIdentifier === 'string'
                 ? input.organizationIdentifier.trim()
                 : ''
+            const organizationDetails = typeof input.organizationDetails === 'string'
+                ? input.organizationDetails.trim()
+                : ''
             const reason = typeof input.reason === 'string' ? input.reason.trim() : ''
 
             if (applicantName.length < 2) throw serviceError('Full name must be at least 2 characters', 400)
@@ -202,6 +206,7 @@ export function createAuthService(userRepository, refreshTokenRepository, otpSer
                 organizationId: matchedOrg?.id || null,
                 organizationSlug: organizationIdentifier || matchedOrg?.slug || null,
                 organizationName: matchedOrg?.name || organizationName,
+                organizationDetails: organizationDetails || null,
                 reason,
                 emailVerified,
             })
@@ -210,7 +215,20 @@ export function createAuthService(userRepository, refreshTokenRepository, otpSer
                 otpService.consumeVerification(email)
             }
 
-            return created
+            let confirmationEmailSent = false
+            try {
+                await sendOrgAdminRequestReceivedEmail({
+                    to: created.email,
+                    applicantName: created.applicantName,
+                    organizationName: created.organizationName,
+                    requestId: created.id,
+                })
+                confirmationEmailSent = true
+            } catch {
+                confirmationEmailSent = false
+            }
+
+            return { ...created, confirmationEmailSent }
         },
 
         async getOrgAdminAccessRequestStatus({ email, requestId } = {}) {
@@ -314,6 +332,13 @@ export function createAuthService(userRepository, refreshTokenRepository, otpSer
                     name: requestedName || record.recipientName || 'Organization Admin',
                     passwordHash,
                 })
+                const baseUrl = String(process.env.FRONTEND_URL || process.env.CLIENT_URL || 'http://localhost:5173').replace(/\/+$/, '')
+                sendOrgAdminActivationSuccessEmail({
+                    to: record.email,
+                    recipientName: user.name,
+                    organizationName: record.organizationName,
+                    loginUrl: `${baseUrl}/org/login`,
+                }).catch(() => {})
                 return {
                     ...(await createSession(user)),
                     organization: {

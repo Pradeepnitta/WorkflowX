@@ -183,6 +183,7 @@ function App() {
                     }
                 />
                 <Route path="/org/accept-invite/:token" element={<AcceptOrgInvitePage />} />
+                <Route path="/org-admin/activate/:token" element={<AcceptOrgInvitePage />} />
                 <Route path="/org/request-access" element={<RequestOrgAdminAccessPage />} />
 
                 {/* Protected SPA Application Shell Routes */}

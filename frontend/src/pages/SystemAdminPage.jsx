@@ -922,7 +922,7 @@ export default function SystemAdminPage({ initialTab = 'dashboard' }) {
                 <section className="panel system-admin-section">
                     <div className="panel-heading">
                         <div>
-                            <h2>Organization Admin Requests</h2>
+                            <h2>Organization Admin Approval Requests</h2>
                             <p>Review uninvited Organization Admin access requests, verify organizations, and approve or reject applicants.</p>
                         </div>
                         <button type="button" className="secondary-button" onClick={() => loadAdminRequests().catch((err) => setError(getErrorMessage(err)))}>
@@ -933,9 +933,10 @@ export default function SystemAdminPage({ initialTab = 'dashboard' }) {
                     <form className="system-admin-filters" onSubmit={(e) => { e.preventDefault(); loadAdminRequests().catch((err) => setError(getErrorMessage(err))) }}>
                         <input type="search" placeholder="Search applicant, email, or organization..." value={requestSearch} onChange={(e) => setRequestSearch(e.target.value)} />
                         <select value={requestStatusFilter} onChange={(e) => setRequestStatusFilter(e.target.value)}>
-                            <option value="">All Statuses</option>
+                            <option value="">All Requests</option>
                             <option value="PENDING">Pending</option>
                             <option value="APPROVED">Approved</option>
+                            <option value="ACTIVATED">Activated</option>
                             <option value="REJECTED">Rejected</option>
                             <option value="EXPIRED">Expired</option>
                         </select>
@@ -1028,6 +1029,12 @@ export default function SystemAdminPage({ initialTab = 'dashboard' }) {
                             </div>
                             <p style={{ fontSize: 13, margin: '0 0 12px', padding: 10, background: '#fff', borderRadius: 8, border: '1px solid #e2e8f0' }}>
                                 <strong>Reason:</strong> {selectedRequest.reason}
+                                {selectedRequest.organizationDetails && (
+                                    <>
+                                        <br />
+                                        <strong>Organization Details:</strong> {selectedRequest.organizationDetails}
+                                    </>
+                                )}
                             </p>
                             {selectedRequest.rejectionReason && (
                                 <p style={{ fontSize: 13, color: '#b91c1c', margin: '0 0 12px' }}>

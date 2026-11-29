@@ -394,3 +394,42 @@ export async function sendOrgAdminRequestDecisionEmail({
     })
     return { success: true, messageId: info.messageId, provider: 'smtp' }
 }
+
+export async function sendOrgAdminRequestReceivedEmail({ to, applicantName, organizationName, requestId }) {
+    return sendOrgAdminRequestDecisionEmail({
+        to,
+        applicantName,
+        organizationName,
+        decision: 'INFO_REQUESTED',
+        note: `We received your Organization Admin access request (ID: ${requestId}). A Platform Super Admin will review it shortly.`,
+    })
+}
+
+export async function sendOrgAdminActivationSuccessEmail({ to, recipientName, organizationName, loginUrl }) {
+    reloadEnv()
+    const safeName = recipientName || 'Organization Admin'
+    const safeOrg = organizationName || 'your organization'
+    const subject = `Your WorkFlowX Organization Admin account for ${safeOrg} is active`
+    const textContent = `Hello ${safeName},\n\nYour Organization Admin account for ${safeOrg} is now active. Sign in at: ${loginUrl}`
+    const htmlContent = `<p>Hello ${safeName},</p><p>Your Organization Admin account for <strong>${safeOrg}</strong> is now active.</p><p><a href="${loginUrl}">Sign in to Organization Admin Console</a></p>`
+
+    if (process.env.RESEND_API_KEY) {
+        const from = process.env.MAIL_FROM || 'WorkFlowX <onboarding@resend.dev>'
+        const res = await fetch('https://api.resend.com/emails', {
+            method: 'POST',
+            headers: {
+                Authorization: `Bearer ${process.env.RESEND_API_KEY.trim()}`,
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ from, to: [to], subject, html: htmlContent, text: textContent }),
+        })
+        const data = await res.json()
+        if (!res.ok) throw new Error(data.message || 'Resend delivery failed')
+        return { success: true, messageId: data.id, provider: 'resend' }
+    }
+
+    const transporter = await getTransporter()
+    const fromAddress = process.env.MAIL_FROM || process.env.GMAIL_USER || '"WorkFlowX Security" <noreply@workflowx.dev>'
+    const info = await transporter.sendMail({ from: fromAddress, to, subject, text: textContent, html: htmlContent })
+    return { success: true, messageId: info.messageId, provider: 'smtp' }
+}

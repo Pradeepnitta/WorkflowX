@@ -190,6 +190,11 @@ export function createAdminController({ organizationService, systemAdminService,
             sendJson(response, 200, { data })
         },
 
+        async getOrgAdminRequestDetails(request, response, user, requestId) {
+            const data = await systemAdminService.getOrgAdminRequestDetails(user.sub, requestId)
+            sendJson(response, 200, { data })
+        },
+
         async approveOrgAdminRequest(request, response, user, requestId) {
             const input = await readBody(request)
             const data = await systemAdminService.approveOrgAdminRequest(user.sub, requestId, input)
