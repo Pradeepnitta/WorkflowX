@@ -257,3 +257,42 @@ test('auth service permits only the first active account to use Admin bootstrap'
         (error) => error.statusCode === 409 && error.message === 'Global Admin bootstrap is already complete',
     )
 })
+
+test('auth service signs, verifies, and accepts Organization Admin invitations', async () => {
+    process.env.ORG_ADMIN_INVITATION_SECRET = 'test-org-admin-invite-secret-value'
+    process.env.ORG_ADMIN_INVITATION_EXPIRES_IN = '24h'
+
+    const { createOrgAdminInvitationToken } = await import('../src/utils/orgAdminInvite.js')
+    const repository = createRepository()
+    const auth = createAuthService(repository)
+
+    const { token, expiresAt } = createOrgAdminInvitationToken({
+        organizationId: '11111111-1111-4111-8111-111111111111',
+        organizationName: 'Acme Corp',
+        email: 'orgadmin@acme.com',
+        name: 'Alice Admin',
+    })
+    assert.ok(token.includes('.'))
+    assert.ok(expiresAt)
+
+    const verified = await auth.verifyOrgAdminInvite(token)
+    assert.equal(verified.organizationName, 'Acme Corp')
+    assert.equal(verified.email, 'orgadmin@acme.com')
+
+    const session = await auth.acceptOrgAdminInvite({
+        inviteToken: token,
+        name: 'Alice Admin',
+        password: 'password123',
+    })
+    assert.equal(session.user.email, 'orgadmin@acme.com')
+    assert.ok(session.accessToken)
+
+    await assert.rejects(
+        auth.verifyOrgAdminInvite(token),
+        (error) => error.statusCode === 409,
+    )
+    await assert.rejects(
+        auth.verifyOrgAdminInvite('invalid.token'),
+        (error) => error.statusCode === 401,
+    )
+})

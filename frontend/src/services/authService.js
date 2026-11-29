@@ -49,6 +49,21 @@ export async function register(input) {
     return session
 }
 
+export async function verifyOrgAdminInvite(token) {
+    return request(`/api/auth/org-admin/invite?token=${encodeURIComponent(token)}`, {
+        method: 'GET',
+    })
+}
+
+export async function acceptOrgAdminInvite(input) {
+    const session = await request('/api/auth/org-admin/accept-invite', {
+        method: 'POST',
+        body: JSON.stringify(input),
+    })
+    saveSession(session)
+    return session
+}
+
 export async function login(input) {
     const session = await request('/api/auth/login', {
         method: 'POST',

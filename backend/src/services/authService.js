@@ -1,6 +1,7 @@
 import { hashPassword, verifyPassword } from '../utils/password.js'
 import { createAccessToken } from '../utils/token.js'
 import { createRefreshToken, hashRefreshToken } from '../utils/refreshToken.js'
+import { verifyOrgAdminInvitationToken } from '../utils/orgAdminInvite.js'
 import { query } from '../config/db.js'
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -151,6 +152,55 @@ export function createAuthService(userRepository, refreshTokenRepository, otpSer
             if (typeof userRepository.updateLastActive === 'function') {
                 await userRepository.updateLastActive(user.id)
             }
+            return createSession(user)
+        },
+
+        async verifyOrgAdminInvite(token) {
+            const invite = verifyOrgAdminInvitationToken(token)
+            const existingUser = await userRepository.findByEmail(invite.email)
+            if (existingUser && existingUser.passwordHash && existingUser.passwordHash !== 'INVITED_MEMBER') {
+                throw serviceError('This Organization Admin account is already registered. Please sign in.', 409)
+            }
+            return invite
+        },
+
+        async acceptOrgAdminInvite(input = {}) {
+            const invite = verifyOrgAdminInvitationToken(input.inviteToken)
+            const name = typeof input.name === 'string' ? input.name.trim() : ''
+            const password = typeof input.password === 'string' ? input.password : ''
+
+            if (name.length < 2) throw serviceError('Name must be at least 2 characters', 400)
+            if (password.length < 8) throw serviceError('Password must be at least 8 characters', 400)
+
+            const existingUser = await userRepository.findByEmail(invite.email)
+            if (existingUser && existingUser.passwordHash && existingUser.passwordHash !== 'INVITED_MEMBER') {
+                throw serviceError('This Organization Admin account is already registered. Please sign in.', 409)
+            }
+
+            const passwordHash = await hashPassword(password)
+            let user
+            if (existingUser) {
+                user = await userRepository.updateProfile({
+                    userId: existingUser.id,
+                    name,
+                    passwordHash,
+                })
+            } else {
+                user = await userRepository.create({
+                    name,
+                    email: invite.email,
+                    passwordHash,
+                    systemRole: 'USER',
+                })
+            }
+
+            await query(
+                `INSERT INTO "OrganizationMember" ("organizationId", "userId", role, "joinedAt")
+                 VALUES ($1, $2, 'ADMIN', $3)
+                 ON CONFLICT ("organizationId", "userId") DO UPDATE SET role = 'ADMIN'`,
+                [invite.organizationId, user.id, new Date()]
+            ).catch(() => {})
+
             return createSession(user)
         },
 

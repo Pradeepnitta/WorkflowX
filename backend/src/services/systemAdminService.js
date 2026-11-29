@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { hashPassword } from '../utils/password.js'
+import { createOrgAdminInvitationToken } from '../utils/orgAdminInvite.js'
 import { markOrganizationStatus, markUserAccountStatus } from '../middleware/authenticate.js'
 
 const allowedOrgStatuses = new Set(['ACTIVE', 'SUSPENDED', 'PENDING'])
@@ -187,8 +188,7 @@ export function createSystemAdminService(systemAdminRepository) {
                 throw serviceError('Initial Organization Admin email must be valid', 400)
             }
 
-            const generatedSecret = initialAdminEmail ? randomBytes(24).toString('hex') : ''
-            const initialAdminPasswordHash = generatedSecret ? await hashPassword(generatedSecret) : null
+            const initialAdminPasswordHash = initialAdminEmail ? 'INVITED_MEMBER' : null
 
             const result = await systemAdminRepository.createOrganization({
                 actorUserId,
@@ -203,6 +203,21 @@ export function createSystemAdminService(systemAdminRepository) {
             })
             if (result?.organization?.id) {
                 markOrganizationStatus(result.organization.id, result.organization.status)
+            }
+            if (result?.organization?.id && initialAdminEmail && process.env.ORG_ADMIN_INVITATION_SECRET) {
+                const invitation = createOrgAdminInvitationToken({
+                    organizationId: result.organization.id,
+                    organizationName: result.organization.name,
+                    email: initialAdminEmail,
+                    name: initialAdminName || 'Organization Admin',
+                })
+                return {
+                    ...result,
+                    invitation: {
+                        expiresAt: invitation.expiresAt,
+                        invitePath: `/register?invite=${encodeURIComponent(invitation.token)}`,
+                    },
+                }
             }
             return result
         },

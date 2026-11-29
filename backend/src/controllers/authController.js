@@ -18,6 +18,19 @@ export function createAuthController({ authService, sendJson, readBody }) {
             sendJson(response, 201, { data: result })
         },
 
+        async verifyOrgAdminInvite(request, response) {
+            const url = new URL(request.url, 'http://localhost')
+            const token = url.searchParams.get('token') || ''
+            const result = await authService.verifyOrgAdminInvite(token)
+            sendJson(response, 200, { data: result })
+        },
+
+        async acceptOrgAdminInvite(request, response) {
+            const input = await readBody(request)
+            const result = await authService.acceptOrgAdminInvite(input)
+            sendJson(response, 201, { data: result })
+        },
+
         async login(request, response) {
             const input = await readBody(request)
             const result = await authService.login(input)

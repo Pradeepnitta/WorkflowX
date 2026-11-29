@@ -1,6 +1,12 @@
-import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { register, sendOtp, verifyOtp } from '../services/authService.js'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import {
+    acceptOrgAdminInvite,
+    register,
+    sendOtp,
+    verifyOrgAdminInvite,
+    verifyOtp,
+} from '../services/authService.js'
 import { createOrganization } from '../services/organizationService.js'
 import AuthShell from '../components/AuthShell.jsx'
 import '../App.css'
@@ -33,19 +39,55 @@ const WORKSPACE_ROLES = [
     },
 ]
 
+const ORG_ADMIN_CAPABILITIES = [
+    'User & Role Governance',
+    'Teams & Projects',
+    'Security & Audit Logs',
+    'Workspace Settings',
+]
+
+function toOrgSlug(value) {
+    return String(value || '')
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '') || 'your-organization'
+}
+
+function getPasswordStrength(password) {
+    if (!password) return { level: 0, label: '' }
+    let score = 0
+    if (password.length >= 8) score += 1
+    if (/[A-Z]/.test(password) && /[a-z]/.test(password)) score += 1
+    if (/\d/.test(password) && /[^A-Za-z0-9]/.test(password)) score += 1
+    if (score <= 1) return { level: 1, label: 'Weak' }
+    if (score === 2) return { level: 2, label: 'Fair' }
+    return { level: 3, label: 'Strong' }
+}
+
 function RegisterPage() {
+    const [searchParams] = useSearchParams()
+    const initialInvite = searchParams.get('invite') || ''
+
+    const [mode, setMode] = useState(initialInvite ? 'invite' : 'workspace')
     const [name, setName] = useState('')
     const [email, setEmail] = useState('')
     const [password, setPassword] = useState('')
     const [workspaceName, setWorkspaceName] = useState('')
     const [selectedRole, setSelectedRole] = useState('ADMIN')
-    const [isSuperAdminSignup, setIsSuperAdminSignup] = useState(false)
     const [adminKey, setAdminKey] = useState('')
     const [showPassword, setShowPassword] = useState(false)
     const [showAdminKey, setShowAdminKey] = useState(false)
     const [isSubmitting, setIsSubmitting] = useState(false)
     const [error, setError] = useState('')
 
+    // Invitation state for Organization Admin
+    const [inviteToken, setInviteToken] = useState(initialInvite)
+    const [inviteDetails, setInviteDetails] = useState(null)
+    const [isValidatingInvite, setIsValidatingInvite] = useState(false)
+    const [inviteError, setInviteError] = useState('')
+
+    // OTP state
     const [otpSent, setOtpSent] = useState(false)
     const [otpCode, setOtpCode] = useState('')
     const [isSendingOtp, setIsSendingOtp] = useState(false)
@@ -56,6 +98,10 @@ function RegisterPage() {
     const [otpError, setOtpError] = useState('')
     const [accountAlreadyExists, setAccountAlreadyExists] = useState(false)
     const navigate = useNavigate()
+
+    const isSuperAdminSignup = mode === 'platform'
+    const isInviteSignup = mode === 'invite'
+    const passwordStrength = useMemo(() => getPasswordStrength(password), [password])
 
     useEffect(() => {
         try {
@@ -70,6 +116,37 @@ function RegisterPage() {
         const timer = window.setTimeout(() => setOtpCooldown((remaining) => remaining - 1), 1000)
         return () => window.clearTimeout(timer)
     }, [otpCooldown])
+
+    useEffect(() => {
+        const token = inviteToken.trim()
+        if (!isInviteSignup || !token) {
+            return undefined
+        }
+
+        let cancelled = false
+        async function validateToken() {
+            setIsValidatingInvite(true)
+            setInviteError('')
+            try {
+                const details = await verifyOrgAdminInvite(token)
+                if (cancelled) return
+                setInviteDetails(details)
+                if (details?.email) setEmail(details.email)
+                if (details?.name) setName((prev) => prev || details.name)
+            } catch (requestError) {
+                if (cancelled) return
+                setInviteDetails(null)
+                setInviteError(requestError.message || 'Invalid or expired Organization Admin invitation.')
+            } finally {
+                if (!cancelled) setIsValidatingInvite(false)
+            }
+        }
+
+        void validateToken()
+        return () => {
+            cancelled = true
+        }
+    }, [isInviteSignup, inviteToken])
 
     function handleEmailChange(value) {
         setEmail(value)
@@ -140,6 +217,28 @@ function RegisterPage() {
     async function submit(event) {
         event.preventDefault()
         setError('')
+
+        if (isInviteSignup) {
+            if (!inviteToken.trim() || !inviteDetails) {
+                setError(inviteError || 'Enter a valid Organization Admin invitation token.')
+                return
+            }
+            setIsSubmitting(true)
+            try {
+                await acceptOrgAdminInvite({
+                    inviteToken: inviteToken.trim(),
+                    name: name.trim(),
+                    password,
+                })
+                navigate('/org/dashboard', { replace: true })
+            } catch (requestError) {
+                setError(requestError.message || 'Unable to accept Organization Admin invitation.')
+            } finally {
+                setIsSubmitting(false)
+            }
+            return
+        }
+
         if (!isEmailVerified) {
             setError('Verify your email address before creating an account.')
             return
@@ -161,7 +260,7 @@ function RegisterPage() {
             })
 
             if (isSuperAdminSignup) {
-                navigate('/system-admin', { replace: true })
+                navigate('/platform/dashboard', { replace: true })
                 return
             }
 
@@ -171,7 +270,7 @@ function RegisterPage() {
                 description: `${accountRole} workspace`,
                 role: selectedRole,
             })
-            navigate('/', { replace: true })
+            navigate(selectedRole === 'ADMIN' ? '/org/dashboard' : '/', { replace: true })
         } catch (requestError) {
             setError(requestError.message || 'We could not complete registration. Please try again.')
         } finally {
@@ -179,72 +278,115 @@ function RegisterPage() {
         }
     }
 
+    const headingMeta = isSuperAdminSignup
+        ? {
+            eyebrow: 'Platform bootstrap',
+            title: 'Bootstrap Platform Super Admin',
+            subtitle: 'Provision the global Platform Super Admin account using the configured bootstrap secret.',
+        }
+        : isInviteSignup
+            ? {
+                eyebrow: 'Organization Admin onboarding',
+                title: 'Activate your Organization Admin account',
+                subtitle: 'Complete your signed invitation to govern your organization workspace.',
+            }
+            : {
+                eyebrow: selectedRole === 'ADMIN' ? 'Organization governance' : 'Create your workspace',
+                title: selectedRole === 'ADMIN' ? 'Create your Organization' : 'Make room for great work',
+                subtitle: selectedRole === 'ADMIN'
+                    ? 'Set up your organization, verify your email, and step into the Organization Admin console.'
+                    : 'Set up your organization account and choose your workspace role.',
+            }
+
+    const canSubmit = isInviteSignup
+        ? Boolean(inviteDetails && !isValidatingInvite && !isSubmitting)
+        : Boolean(isEmailVerified && !isSubmitting)
+
     return (
         <AuthShell mode="register">
             <header className="auth-heading">
-                <span className="auth-eyebrow">
-                    {isSuperAdminSignup ? 'Platform bootstrap' : 'Create your organization'}
-                </span>
-                <h1 id="register-title">
-                    {isSuperAdminSignup ? 'Bootstrap Platform Super Admin' : 'Make room for great work'}
-                </h1>
-                <p>
-                    {isSuperAdminSignup
-                        ? 'Provision the global Platform Super Admin account using the configured bootstrap secret.'
-                        : 'Set up your organization account and choose your workspace role.'}
-                </p>
+                <span className="auth-eyebrow">{headingMeta.eyebrow}</span>
+                <h1 id="register-title">{headingMeta.title}</h1>
+                <p>{headingMeta.subtitle}</p>
             </header>
 
-            <div
-                role="tablist"
-                aria-label="Registration mode"
-                style={{
-                    display: 'grid',
-                    gridTemplateColumns: '1fr 1fr',
-                    gap: 6,
-                    padding: 4,
-                    borderRadius: 10,
-                    background: '#f4f4f5',
-                    marginBottom: 18,
-                }}
-            >
+            <div className="register-mode-tabs" role="tablist" aria-label="Registration mode">
                 <button
                     type="button"
                     role="tab"
-                    aria-selected={!isSuperAdminSignup}
-                    onClick={() => { setIsSuperAdminSignup(false); setError('') }}
-                    style={{
-                        height: 34,
-                        borderRadius: 8,
-                        fontSize: 13,
-                        fontWeight: 600,
-                        background: !isSuperAdminSignup ? '#fff' : 'transparent',
-                        color: !isSuperAdminSignup ? '#18181b' : '#71717a',
-                        boxShadow: !isSuperAdminSignup ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
-                    }}
+                    aria-selected={mode === 'workspace'}
+                    className={`register-mode-tab ${mode === 'workspace' ? 'is-active' : ''}`}
+                    onClick={() => { setMode('workspace'); setError('') }}
                 >
-                    Organization Workspace
+                    Create Organization
                 </button>
                 <button
                     type="button"
                     role="tab"
-                    aria-selected={isSuperAdminSignup}
-                    onClick={() => { setIsSuperAdminSignup(true); setError('') }}
-                    style={{
-                        height: 34,
-                        borderRadius: 8,
-                        fontSize: 13,
-                        fontWeight: 600,
-                        background: isSuperAdminSignup ? '#fff' : 'transparent',
-                        color: isSuperAdminSignup ? '#18181b' : '#71717a',
-                        boxShadow: isSuperAdminSignup ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
-                    }}
+                    aria-selected={mode === 'invite'}
+                    className={`register-mode-tab ${mode === 'invite' ? 'is-active' : ''}`}
+                    onClick={() => { setMode('invite'); setError('') }}
                 >
-                    Platform Super Admin
+                    Org Admin Invite
+                </button>
+                <button
+                    type="button"
+                    role="tab"
+                    aria-selected={mode === 'platform'}
+                    className={`register-mode-tab ${mode === 'platform' ? 'is-active' : ''}`}
+                    onClick={() => { setMode('platform'); setError('') }}
+                >
+                    Super Admin
                 </button>
             </div>
 
             <form className="auth-form" onSubmit={submit} aria-labelledby="register-title">
+                {isInviteSignup && (
+                    <>
+                        <label className="auth-field" htmlFor="register-invite-token">
+                            Invitation token
+                            <input
+                                id="register-invite-token"
+                                className="auth-control"
+                                type="text"
+                                value={inviteToken}
+                                onChange={(event) => {
+                                    setInviteToken(event.target.value)
+                                    setInviteDetails(null)
+                                    setInviteError('')
+                                }}
+                                placeholder="Paste your Organization Admin invitation token"
+                                required
+                            />
+                        </label>
+
+                        {isValidatingInvite && (
+                            <div className="register-invite-banner">
+                                <p className="register-invite-meta">Verifying your Organization Admin invitation...</p>
+                            </div>
+                        )}
+
+                        {inviteDetails && (
+                            <div className="register-invite-banner">
+                                <div className="register-invite-banner-top">
+                                    <span className="register-invite-pill">Organization Admin Invite</span>
+                                    <span className="register-invite-expiry">
+                                        Valid until {new Date(inviteDetails.expiresAt).toLocaleString()}
+                                    </span>
+                                </div>
+                                <p className="register-invite-org">{inviteDetails.organizationName}</p>
+                                <p className="register-invite-meta">
+                                    Invited email: <strong>{inviteDetails.email}</strong>
+                                </p>
+                            </div>
+                        )}
+
+                        {inviteError && (
+                            <div className="auth-alert" role="alert">{inviteError}</div>
+                        )}
+                    </>
+                )}
+
                 <label className="auth-field" htmlFor="register-name">
                     Full name
                     <input
@@ -261,74 +403,91 @@ function RegisterPage() {
                     />
                 </label>
 
-                <div className="auth-field">
-                    <div className="auth-field-heading">
-                        <label htmlFor="register-email">Work email</label>
-                        {isEmailVerified && <span className="auth-verified-pill">Verified</span>}
-                    </div>
-                    <div className="auth-input-action">
+                {isInviteSignup ? (
+                    <label className="auth-field" htmlFor="register-invite-email">
+                        Invited work email
                         <input
-                            id="register-email"
+                            id="register-invite-email"
                             className="auth-control"
-                            name="email"
                             type="email"
-                            value={email}
-                            onChange={(event) => handleEmailChange(event.target.value)}
-                            autoComplete="email"
-                            placeholder={isSuperAdminSignup ? 'platformadmin@workflowx.com' : 'you@company.com'}
-                            required
+                            value={inviteDetails?.email || email}
+                            readOnly
+                            disabled
+                            placeholder="Verified by invitation token"
                         />
-                        <button
-                            type="button"
-                            className="auth-inline-button"
-                            onClick={handleSendOtp}
-                            disabled={isSendingOtp || otpCooldown > 0 || !email.trim()}
-                        >
-                            {isSendingOtp
-                                ? 'Sending...'
-                                : otpCooldown > 0
-                                    ? `${otpCooldown}s`
-                                    : otpSent
-                                        ? 'Resend'
-                                        : 'Verify email'}
-                        </button>
-                    </div>
-                </div>
-
-                {otpSent && !isEmailVerified && (
-                    <div className="auth-otp-box">
-                        <div className="auth-field-heading">
-                            <label htmlFor="register-otp">6-digit verification code</label>
-                            <span className="auth-otp-hint">Sent to {email}</span>
+                    </label>
+                ) : (
+                    <>
+                        <div className="auth-field">
+                            <div className="auth-field-heading">
+                                <label htmlFor="register-email">Work email</label>
+                                {isEmailVerified && <span className="auth-verified-pill">Verified</span>}
+                            </div>
+                            <div className="auth-input-action">
+                                <input
+                                    id="register-email"
+                                    className="auth-control"
+                                    name="email"
+                                    type="email"
+                                    value={email}
+                                    onChange={(event) => handleEmailChange(event.target.value)}
+                                    autoComplete="email"
+                                    placeholder={isSuperAdminSignup ? 'workflowxadmin@gmail.com' : 'you@company.com'}
+                                    required
+                                />
+                                <button
+                                    type="button"
+                                    className="auth-inline-button"
+                                    onClick={handleSendOtp}
+                                    disabled={isSendingOtp || otpCooldown > 0 || !email.trim()}
+                                >
+                                    {isSendingOtp
+                                        ? 'Sending...'
+                                        : otpCooldown > 0
+                                            ? `${otpCooldown}s`
+                                            : otpSent
+                                                ? 'Resend'
+                                                : 'Verify email'}
+                                </button>
+                            </div>
                         </div>
-                        <div className="auth-input-action">
-                            <input
-                                id="register-otp"
-                                className="auth-control auth-otp-input"
-                                type="text"
-                                inputMode="numeric"
-                                maxLength={6}
-                                value={otpCode}
-                                onChange={handleOtpInput}
-                                placeholder="000000"
-                            />
-                            <button
-                                type="button"
-                                className="auth-inline-button"
-                                onClick={() => handleVerifyOtp()}
-                                disabled={isVerifyingOtp || otpCode.length !== 6}
-                            >
-                                {isVerifyingOtp ? 'Checking...' : 'Confirm'}
-                            </button>
-                        </div>
-                    </div>
-                )}
 
-                {otpError && (
-                    <div className="auth-alert" role="alert">
-                        {otpError}{' '}
-                        {accountAlreadyExists && <Link to="/login">Sign in instead</Link>}
-                    </div>
+                        {otpSent && !isEmailVerified && (
+                            <div className="auth-otp-box">
+                                <div className="auth-field-heading">
+                                    <label htmlFor="register-otp">6-digit verification code</label>
+                                    <span className="auth-otp-hint">Sent to {email}</span>
+                                </div>
+                                <div className="auth-input-action">
+                                    <input
+                                        id="register-otp"
+                                        className="auth-control auth-otp-input"
+                                        type="text"
+                                        inputMode="numeric"
+                                        maxLength={6}
+                                        value={otpCode}
+                                        onChange={handleOtpInput}
+                                        placeholder="000000"
+                                    />
+                                    <button
+                                        type="button"
+                                        className="auth-inline-button"
+                                        onClick={() => handleVerifyOtp()}
+                                        disabled={isVerifyingOtp || otpCode.length !== 6}
+                                    >
+                                        {isVerifyingOtp ? 'Checking...' : 'Confirm'}
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+
+                        {otpError && (
+                            <div className="auth-alert" role="alert">
+                                {otpError}{' '}
+                                {accountAlreadyExists && <Link to="/login">Sign in instead</Link>}
+                            </div>
+                        )}
+                    </>
                 )}
 
                 <div className="auth-field">
@@ -356,21 +515,48 @@ function RegisterPage() {
                         minLength={8}
                         required
                     />
+                    {password && (
+                        <div className="register-password-meter" aria-live="polite">
+                            <div className="register-password-bars">
+                                {[1, 2, 3].map((step) => (
+                                    <span
+                                        key={step}
+                                        className={`register-password-bar ${passwordStrength.level >= step ? `level-${passwordStrength.level}` : ''}`}
+                                    />
+                                ))}
+                            </div>
+                            <span className="register-password-label">{passwordStrength.label}</span>
+                        </div>
+                    )}
                 </div>
 
-                {!isSuperAdminSignup ? (
+                {mode === 'workspace' && (
                     <>
-                        <label className="auth-field" htmlFor="register-workspace">
-                            Organization name
-                            <input
-                                id="register-workspace"
-                                className="auth-control"
-                                type="text"
-                                value={workspaceName}
-                                onChange={(event) => setWorkspaceName(event.target.value)}
-                                placeholder="e.g. Acme Engineering"
-                            />
-                        </label>
+                        <div className={`register-org-panel ${selectedRole === 'ADMIN' ? 'is-admin' : ''}`}>
+                            <label className="auth-field" htmlFor="register-workspace">
+                                Organization name
+                                <input
+                                    id="register-workspace"
+                                    className="auth-control"
+                                    type="text"
+                                    value={workspaceName}
+                                    onChange={(event) => setWorkspaceName(event.target.value)}
+                                    placeholder="e.g. Acme Engineering"
+                                    required={selectedRole === 'ADMIN'}
+                                />
+                            </label>
+                            <div className="register-org-slug-preview">
+                                <span>Workspace identifier</span>
+                                <code>workflowx.app/org/{toOrgSlug(workspaceName || name)}</code>
+                            </div>
+                            {selectedRole === 'ADMIN' && (
+                                <div className="register-admin-capabilities">
+                                    {ORG_ADMIN_CAPABILITIES.map((cap) => (
+                                        <span key={cap} className="register-cap-chip">{cap}</span>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
 
                         <div className="auth-field">
                             <span style={{ fontSize: 13, fontWeight: 600, color: '#27272a' }}>Organization role</span>
@@ -402,7 +588,9 @@ function RegisterPage() {
                             </div>
                         </div>
                     </>
-                ) : (
+                )}
+
+                {isSuperAdminSignup && (
                     <div className="auth-admin-fields">
                         <div className="auth-field">
                             <div className="auth-field-heading">
@@ -433,18 +621,22 @@ function RegisterPage() {
 
                 {error && <div className="auth-alert" role="alert">{error}</div>}
 
-                <button className="auth-submit" type="submit" disabled={isSubmitting || !isEmailVerified}>
+                <button className="auth-submit" type="submit" disabled={!canSubmit}>
                     {isSubmitting
                         ? 'Creating account...'
                         : isSuperAdminSignup
                             ? 'Bootstrap Platform Super Admin'
-                            : 'Create workspace account'}
+                            : isInviteSignup
+                                ? 'Activate Organization Admin'
+                                : selectedRole === 'ADMIN'
+                                    ? 'Create Organization & Admin Account'
+                                    : 'Create workspace account'}
                     {!isSubmitting && <span aria-hidden="true">→</span>}
                 </button>
             </form>
 
             <p className="auth-switch">
-                Already have an account? <Link to="/login">Sign in</Link>
+                Already have an account? <Link to={isInviteSignup ? '/org/login' : '/login'}>Sign in</Link>
             </p>
         </AuthShell>
     )
