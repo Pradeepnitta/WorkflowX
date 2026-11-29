@@ -73,13 +73,16 @@ function RegisterPage() {
     const [name, setName] = useState('')
     const [email, setEmail] = useState('')
     const [password, setPassword] = useState('')
+    const [confirmPassword, setConfirmPassword] = useState('')
     const [workspaceName, setWorkspaceName] = useState('')
     const [selectedRole, setSelectedRole] = useState('ADMIN')
     const [adminKey, setAdminKey] = useState('')
     const [showPassword, setShowPassword] = useState(false)
+    const [showConfirmPassword, setShowConfirmPassword] = useState(false)
     const [showAdminKey, setShowAdminKey] = useState(false)
     const [isSubmitting, setIsSubmitting] = useState(false)
     const [error, setError] = useState('')
+    const [successMessage, setSuccessMessage] = useState('')
 
     // Invitation state for Organization Admin
     const [inviteToken, setInviteToken] = useState(initialInvite)
@@ -216,7 +219,22 @@ function RegisterPage() {
 
     async function submit(event) {
         event.preventDefault()
+        if (isSubmitting) return
         setError('')
+        setSuccessMessage('')
+
+        if (name.trim().length < 2) {
+            setError('Full name must be at least 2 characters.')
+            return
+        }
+        if (password.length < 8) {
+            setError('Password must be at least 8 characters.')
+            return
+        }
+        if (password !== confirmPassword) {
+            setError('Passwords do not match.')
+            return
+        }
 
         if (isInviteSignup) {
             if (!inviteToken.trim() || !inviteDetails) {
@@ -229,13 +247,21 @@ function RegisterPage() {
                     inviteToken: inviteToken.trim(),
                     name: name.trim(),
                     password,
+                    confirmPassword,
                 })
+                setSuccessMessage('Organization Admin account activated. Redirecting...')
                 navigate('/org/dashboard', { replace: true })
             } catch (requestError) {
                 setError(requestError.message || 'Unable to accept Organization Admin invitation.')
             } finally {
                 setIsSubmitting(false)
             }
+            return
+        }
+
+        const trimmedEmail = email.trim()
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+            setError('Please enter a valid email address.')
             return
         }
 
@@ -250,7 +276,7 @@ function RegisterPage() {
         try {
             await register({
                 name: name.trim(),
-                email: email.trim(),
+                email: trimmedEmail,
                 password,
                 role: isSuperAdminSignup ? 'ADMIN' : 'USER',
                 adminKey: isSuperAdminSignup ? adminKey.trim() : undefined,
@@ -260,6 +286,7 @@ function RegisterPage() {
             })
 
             if (isSuperAdminSignup) {
+                setSuccessMessage('Platform Super Admin account created. Redirecting...')
                 navigate('/platform/dashboard', { replace: true })
                 return
             }
@@ -270,6 +297,7 @@ function RegisterPage() {
                 description: `${accountRole} workspace`,
                 role: selectedRole,
             })
+            setSuccessMessage('Workspace account created. Redirecting...')
             navigate(selectedRole === 'ADMIN' ? '/org/dashboard' : '/', { replace: true })
         } catch (requestError) {
             setError(requestError.message || 'We could not complete registration. Please try again.')
@@ -530,6 +558,34 @@ function RegisterPage() {
                     )}
                 </div>
 
+                <div className="auth-field">
+                    <div className="auth-field-heading">
+                        <label htmlFor="register-confirm-password">Confirm password</label>
+                        <button
+                            className="auth-text-button"
+                            type="button"
+                            onClick={() => setShowConfirmPassword((visible) => !visible)}
+                            aria-label={`${showConfirmPassword ? 'Hide' : 'Show'} confirm password`}
+                            aria-pressed={showConfirmPassword}
+                        >
+                            {showConfirmPassword ? 'Hide' : 'Show'}
+                        </button>
+                    </div>
+                    <input
+                        id="register-confirm-password"
+                        className="auth-control"
+                        name="confirmPassword"
+                        type={showConfirmPassword ? 'text' : 'password'}
+                        value={confirmPassword}
+                        onChange={(event) => setConfirmPassword(event.target.value)}
+                        autoComplete="new-password"
+                        placeholder="Re-enter your password"
+                        minLength={8}
+                        aria-invalid={Boolean(confirmPassword && password !== confirmPassword)}
+                        required
+                    />
+                </div>
+
                 {mode === 'workspace' && (
                     <>
                         <div className={`register-org-panel ${selectedRole === 'ADMIN' ? 'is-admin' : ''}`}>
@@ -620,6 +676,7 @@ function RegisterPage() {
                 )}
 
                 {error && <div className="auth-alert" role="alert">{error}</div>}
+                {successMessage && <div className="service-success" role="status">{successMessage}</div>}
 
                 <button className="auth-submit" type="submit" disabled={!canSubmit}>
                     {isSubmitting

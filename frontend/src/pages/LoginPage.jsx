@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { login, platformLogin } from '../services/authService.js'
+import { getOrganizations } from '../services/organizationService.js'
 import AuthShell from '../components/AuthShell.jsx'
 import '../App.css'
+
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 function LoginPage({ initialMode = 'workspace' }) {
     const location = useLocation()
@@ -29,12 +32,24 @@ function LoginPage({ initialMode = 'workspace' }) {
 
     async function submit(event) {
         event.preventDefault()
+        if (isSubmitting) return
         setError('')
+
+        const trimmedEmail = email.trim()
+        if (!emailPattern.test(trimmedEmail)) {
+            setError('Please enter a valid email address.')
+            return
+        }
+        if (!password) {
+            setError('Please enter your password.')
+            return
+        }
+
         setIsSubmitting(true)
 
         try {
             const payload = {
-                email: email.trim(),
+                email: trimmedEmail,
                 password,
             }
             const session = isSuperAdminLogin
@@ -46,9 +61,27 @@ function LoginPage({ initialMode = 'workspace' }) {
                     ? destination
                     : '/platform/dashboard'
                 navigate(target, { replace: true })
-            } else {
-                navigate(destination, { replace: true })
+                return
             }
+
+            if (destination === '/' || destination === '/login' || destination === '/org/login') {
+                const orgs = await getOrganizations().catch(() => [])
+                const primaryOrg = Array.isArray(orgs) && orgs.length > 0 ? orgs[0] : null
+                const role = String(primaryOrg?.role || '').toUpperCase()
+                if (role === 'ADMIN') {
+                    navigate('/org/dashboard', { replace: true })
+                    return
+                }
+                if (role === 'MANAGER') {
+                    navigate('/manager', { replace: true })
+                    return
+                }
+                if (role === 'MEMBER') {
+                    navigate('/developer', { replace: true })
+                    return
+                }
+            }
+            navigate(destination, { replace: true })
         } catch (requestError) {
             setError(requestError.message || 'Unable to sign in. Please try again.')
         } finally {

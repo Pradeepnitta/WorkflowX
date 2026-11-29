@@ -2,13 +2,21 @@ const accessTokenKey = 'workflowx.accessToken'
 const refreshTokenKey = 'workflowx.refreshToken'
 
 const API_BASE = import.meta.env.VITE_API_URL || ''
+let activeRefreshPromise = null
 
 async function request(url, options = {}) {
     const targetUrl = url.startsWith('http') ? url : `${API_BASE}${url}`
-    const response = await fetch(targetUrl, {
-        ...options,
-        headers: { 'Content-Type': 'application/json', ...options.headers },
-    })
+    let response
+    try {
+        response = await fetch(targetUrl, {
+            ...options,
+            headers: { 'Content-Type': 'application/json', ...options.headers },
+        })
+    } catch {
+        const networkError = new Error('Unable to reach the server. Please check your connection and try again.')
+        networkError.statusCode = 503
+        throw networkError
+    }
     let payload
     const text = await response.text()
     try {
@@ -111,15 +119,25 @@ export async function platformLogin(input) {
 }
 
 export async function refresh() {
+    if (activeRefreshPromise) {
+        return activeRefreshPromise
+    }
     const refreshToken = getRefreshToken()
     if (!refreshToken) throw new Error('No refresh token available')
 
-    const session = await request('/api/auth/refresh', {
+    activeRefreshPromise = request('/api/auth/refresh', {
         method: 'POST',
         body: JSON.stringify({ refreshToken }),
     })
-    saveSession(session)
-    return session
+        .then((session) => {
+            saveSession(session)
+            return session
+        })
+        .finally(() => {
+            activeRefreshPromise = null
+        })
+
+    return activeRefreshPromise
 }
 
 export async function logout() {
