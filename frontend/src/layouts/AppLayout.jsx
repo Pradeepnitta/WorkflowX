@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { getAccessToken, getCurrentUser, logout } from '../services/authService.js'
 import { getOrganizations } from '../services/organizationService.js'
 import { getProjects } from '../services/projectService.js'
@@ -344,6 +344,10 @@ export default function AppLayout() {
     const displayName = user?.name || (user?.email ? user.email.split('@')[0] : 'Workspace User')
     const userInitials = getUserInitials(displayName, 'WU')
 
+    if (isSystemAdmin) {
+        return <Navigate to="/overview" replace />
+    }
+
     return (
         <div className={`app-shell ${mobileNavOpen ? 'sidebar-open' : ''} ${currentPath.startsWith('/manager') ? 'manager-shell' : ''}`}>
             {mobileNavOpen && (
@@ -457,14 +461,6 @@ export default function AppLayout() {
                                     <p className="nav-label nav-label-spaced">Administration</p>
                                     <NavLink to="/admin" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
                                         <span className="nav-icon">🛡️</span>Workspace Admin
-                                    </NavLink>
-                                </>
-                            )}
-                            {isSystemAdmin && (
-                                <>
-                                    {!isAdmin && <p className="nav-label nav-label-spaced">Administration</p>}
-                                    <NavLink to="/system-admin" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-                                        <span className="nav-icon">🌐</span>System Admin
                                     </NavLink>
                                 </>
                             )}

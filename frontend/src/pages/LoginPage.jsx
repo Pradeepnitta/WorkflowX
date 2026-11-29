@@ -57,9 +57,9 @@ function LoginPage({ initialMode = 'workspace' }) {
                 : await login(payload)
             const user = session?.user
             if (isSuperAdminLogin || user?.systemRole === 'ADMIN') {
-                const target = destination.startsWith('/platform') || destination === '/system-admin'
+                const target = destination.startsWith('/platform') || destination === '/overview' || destination === '/system-admin'
                     ? destination
-                    : '/platform/dashboard'
+                    : '/overview'
                 navigate(target, { replace: true })
                 return
             }

@@ -47,11 +47,11 @@ function DashboardHomeRoute() {
     if (String(organization?.role || '').toUpperCase() === 'MEMBER') {
         return <Navigate to="/developer" replace />
     }
+    if (user?.systemRole === 'ADMIN' && user?.accountStatus === 'ACTIVE') {
+        return <Navigate to="/overview" replace />
+    }
     if (String(organization?.role || '').toUpperCase() === 'ADMIN') {
         return <AdminOverviewPage />
-    }
-    if (user?.systemRole === 'ADMIN' && user?.accountStatus === 'ACTIVE' && !organization) {
-        return <Navigate to="/platform/dashboard" replace />
     }
 
     return <DashboardOverviewPage />
