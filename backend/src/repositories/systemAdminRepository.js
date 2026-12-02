@@ -591,8 +591,29 @@ export async function updateOrganization({ actorUserId, organizationId, changes 
     })
 }
 
+let platformSettingsTableEnsured = false
+
+export async function ensurePlatformSettingsTable() {
+    if (platformSettingsTableEnsured) return
+    await query(`
+        CREATE TABLE IF NOT EXISTS "PlatformSettings" (
+            id TEXT PRIMARY KEY DEFAULT 'default',
+            "platformName" TEXT NOT NULL DEFAULT 'WorkFlowX',
+            "defaultOrgStatus" TEXT NOT NULL DEFAULT 'ACTIVE',
+            "allowSelfRegistration" BOOLEAN NOT NULL DEFAULT TRUE,
+            "sessionTimeoutMinutes" INTEGER NOT NULL DEFAULT 60,
+            "requireMfaForAdmins" BOOLEAN NOT NULL DEFAULT FALSE,
+            "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+        INSERT INTO "PlatformSettings" (id) VALUES ('default') ON CONFLICT (id) DO NOTHING;
+    `)
+    platformSettingsTableEnsured = true
+}
+
 export async function getPlatformSettings(actorUserId) {
     await assertSystemAdmin(actorUserId)
+    await ensurePlatformSettingsTable()
     const res = await query(`SELECT * FROM "PlatformSettings" WHERE id = 'default' LIMIT 1`)
     return res.rows[0] || {
         id: 'default',
@@ -605,6 +626,7 @@ export async function getPlatformSettings(actorUserId) {
 }
 
 export async function updatePlatformSettings({ actorUserId, changes }) {
+    await ensurePlatformSettingsTable()
     return withTransaction(async (client) => {
         await assertAdminWithClient(client, actorUserId)
         const fields = []
