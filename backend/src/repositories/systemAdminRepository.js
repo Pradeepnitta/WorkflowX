@@ -131,7 +131,8 @@ export async function listUsers({ search, role, accountStatus, limit, offset }) 
             OR EXISTS (
                 SELECT 1 FROM "OrganizationMember" searchMembership
                 JOIN "Organization" searchOrg ON searchOrg.id = searchMembership."organizationId"
-                WHERE searchMembership."userId" = u.id AND searchOrg.name ILIKE ${parameter}
+                WHERE searchMembership."userId" = u.id
+                  AND (searchOrg.name ILIKE ${parameter} OR searchOrg.slug ILIKE ${parameter})
             )
         )`)
     }

@@ -67,7 +67,7 @@ export default function PlatformUsersPage() {
     useEffect(() => {
         const timer = window.setTimeout(() => {
             setDebouncedSearch(search.trim())
-        }, 250)
+        }, 150)
         return () => window.clearTimeout(timer)
     }, [search])
 
@@ -426,11 +426,11 @@ export default function PlatformUsersPage() {
                         )}
                     </form>
 
-                    {loading ? <LoadingSkeleton rows={5} /> : users.length === 0 ? (
+                    {loading && users.length === 0 ? <LoadingSkeleton rows={5} /> : users.length === 0 ? (
                         <EmptyState title="No users found" description="Try adjusting your search or role filters." />
                     ) : (
                         <>
-                            <div className="psa-table-wrap">
+                            <div className="psa-table-wrap" style={{ opacity: loading ? 0.65 : 1, transition: 'opacity 150ms ease' }}>
                                 <table className="psa-table">
                                     <thead>
                                         <tr>
@@ -450,7 +450,11 @@ export default function PlatformUsersPage() {
                                                 <td><strong>{u.name}</strong></td>
                                                 <td>{u.email}</td>
                                                 <td>{formatUserRole(u)}</td>
-                                                <td>{u.organizationCount ?? u.memberships?.length ?? 0}</td>
+                                                <td>
+                                                    {(u.memberships || []).length > 0
+                                                        ? u.memberships.map((m) => m.organizationName || m.organizationId).join(', ')
+                                                        : 'None'}
+                                                </td>
                                                 <td><StatusBadge status={u.accountStatus || 'ACTIVE'} /></td>
                                                 <td>{new Date(u.createdAt).toLocaleDateString()}</td>
                                                 <td>{u.lastActiveAt ? new Date(u.lastActiveAt).toLocaleDateString() : 'Never'}</td>
