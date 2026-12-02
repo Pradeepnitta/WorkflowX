@@ -133,12 +133,35 @@ export default function PlatformUsersPage() {
     }
 
     const selectedUser = userId ? users.find((u) => u.id === userId) : null
+    const [profileSystemRole, setProfileSystemRole] = useState('')
+    const [profileAccountStatus, setProfileAccountStatus] = useState('')
+
+    async function handleSaveUserProfile(event) {
+        event.preventDefault()
+        if (!selectedUser || busy) return
+        setBusy(true)
+        setError('')
+        setSuccess('')
+        try {
+            const changes = {
+                systemRole: profileSystemRole || selectedUser.systemRole || 'USER',
+                accountStatus: profileAccountStatus || selectedUser.accountStatus || 'ACTIVE',
+            }
+            const updated = await updateSystemAdminUser(selectedUser.id, changes)
+            setUsers((curr) => curr.map((u) => (u.id === selectedUser.id ? { ...u, ...updated } : u)))
+            setSuccess(`Updated system role and status for ${selectedUser.email}.`)
+        } catch (err) {
+            setError(err?.message || 'Unable to update user profile.')
+        } finally {
+            setBusy(false)
+        }
+    }
 
     return (
         <>
             <PageHeader
                 title={selectedUser ? selectedUser.name : 'Platform Users'}
-                subtitle={selectedUser ? `${selectedUser.email} · ${selectedUser.systemRole}` : 'Global directory across all organizations with status governance.'}
+                subtitle={selectedUser ? `${selectedUser.email} · ${formatUserRole(selectedUser)}` : 'Global directory across all organizations with status governance.'}
                 actions={
                     selectedUser
                         ? <Link to="/platform/users" className="psa-btn psa-btn-secondary">Back to Users</Link>
@@ -185,14 +208,84 @@ export default function PlatformUsersPage() {
             )}
 
             {selectedUser ? (
-                <section className="psa-card">
-                    <div className="psa-stats-grid">
-                        <div className="psa-stat-card"><span className="psa-stat-label">System Role</span><strong>{selectedUser.systemRole}</strong></div>
-                        <div className="psa-stat-card"><span className="psa-stat-label">Account Status</span><StatusBadge status={selectedUser.accountStatus} /></div>
-                        <div className="psa-stat-card"><span className="psa-stat-label">Joined</span><strong>{new Date(selectedUser.createdAt).toLocaleDateString()}</strong></div>
-                        <div className="psa-stat-card"><span className="psa-stat-label">Last Active</span><strong>{selectedUser.lastActiveAt ? new Date(selectedUser.lastActiveAt).toLocaleString() : 'Never'}</strong></div>
+                <>
+                    <section className="psa-card">
+                        <div className="psa-stats-grid">
+                            <div className="psa-stat-card">
+                                <span className="psa-stat-label">Workspace Role</span>
+                                <strong>{formatUserRole(selectedUser)}</strong>
+                            </div>
+                            <div className="psa-stat-card">
+                                <span className="psa-stat-label">System Role</span>
+                                <strong>{selectedUser.systemRole === 'ADMIN' ? 'Platform Super Admin (ADMIN)' : 'Standard User (USER)'}</strong>
+                            </div>
+                            <div className="psa-stat-card">
+                                <span className="psa-stat-label">Account Status</span>
+                                <StatusBadge status={selectedUser.accountStatus} />
+                            </div>
+                            <div className="psa-stat-card">
+                                <span className="psa-stat-label">Last Active</span>
+                                <strong>{selectedUser.lastActiveAt ? new Date(selectedUser.lastActiveAt).toLocaleString() : 'Never'}</strong>
+                            </div>
+                        </div>
+                    </section>
+
+                    <div className="psa-grid-2">
+                        <form className="psa-card" onSubmit={handleSaveUserProfile} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                            <strong>System Role &amp; Account Status</strong>
+                            <label className="psa-field">
+                                System Role
+                                <select
+                                    className="psa-select"
+                                    value={profileSystemRole || selectedUser.systemRole || 'USER'}
+                                    onChange={(e) => setProfileSystemRole(e.target.value)}
+                                >
+                                    <option value="USER">USER (Organization Member)</option>
+                                    <option value="ADMIN">ADMIN (Platform Super Admin)</option>
+                                </select>
+                            </label>
+                            <label className="psa-field">
+                                Account Status
+                                <select
+                                    className="psa-select"
+                                    value={profileAccountStatus || selectedUser.accountStatus || 'ACTIVE'}
+                                    onChange={(e) => setProfileAccountStatus(e.target.value)}
+                                >
+                                    <option value="ACTIVE">ACTIVE</option>
+                                    <option value="SUSPENDED">SUSPENDED</option>
+                                    <option value="INACTIVE">INACTIVE</option>
+                                </select>
+                            </label>
+                            <div>
+                                <button type="submit" className="psa-btn psa-btn-primary" disabled={busy}>
+                                    {busy ? 'Saving...' : 'Save System Role & Status'}
+                                </button>
+                            </div>
+                        </form>
+
+                        <section className="psa-card">
+                            <strong style={{ display: 'block', marginBottom: 12 }}>Organization Memberships</strong>
+                            {(selectedUser.memberships || []).length === 0 ? (
+                                <EmptyState title="No organization memberships" description="This user is not assigned to an organization." />
+                            ) : (
+                                <div className="psa-table-wrap">
+                                    <table className="psa-table">
+                                        <thead><tr><th>Organization</th><th>Role</th><th>Action</th></tr></thead>
+                                        <tbody>
+                                            {(selectedUser.memberships || []).map((m) => (
+                                                <tr key={m.organizationId}>
+                                                    <td><strong>{m.organizationName || m.organizationId}</strong></td>
+                                                    <td>{ROLE_LABELS[String(m.role || '').toUpperCase()] || m.role}</td>
+                                                    <td><Link to={`/platform/organizations/${m.organizationId}`} className="psa-btn psa-btn-secondary">View Org</Link></td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            )}
+                        </section>
                     </div>
-                </section>
+                </>
             ) : (
                 <section className="psa-card">
                     <form className="psa-filter-bar" onSubmit={(e) => { e.preventDefault(); loadUsers(0) }}>

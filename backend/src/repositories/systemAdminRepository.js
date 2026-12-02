@@ -157,12 +157,14 @@ export async function listUsers({ search, role, accountStatus, limit, offset }) 
                 COALESCE(
                     jsonb_agg(DISTINCT jsonb_build_object(
                         'organizationId', om."organizationId",
+                        'organizationName', o.name,
                         'role', om.role
                     )) FILTER (WHERE om."organizationId" IS NOT NULL),
                     '[]'::jsonb
                 ) AS memberships
          FROM "User" u
          LEFT JOIN "OrganizationMember" om ON om."userId" = u.id
+         LEFT JOIN "Organization" o ON o.id = om."organizationId"
          ${where}
          GROUP BY u.id
          ORDER BY u."createdAt" DESC, u.id
