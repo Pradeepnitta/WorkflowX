@@ -125,7 +125,15 @@ export async function listUsers({ search, role, accountStatus, limit, offset }) 
 
     if (search) {
         const parameter = addValue(`%${search}%`)
-        conditions.push(`(u.name ILIKE ${parameter} OR u.email ILIKE ${parameter})`)
+        conditions.push(`(
+            u.name ILIKE ${parameter}
+            OR u.email ILIKE ${parameter}
+            OR EXISTS (
+                SELECT 1 FROM "OrganizationMember" searchMembership
+                JOIN "Organization" searchOrg ON searchOrg.id = searchMembership."organizationId"
+                WHERE searchMembership."userId" = u.id AND searchOrg.name ILIKE ${parameter}
+            )
+        )`)
     }
     if (accountStatus) {
         conditions.push(`u."accountStatus" = ${addValue(accountStatus)}`)

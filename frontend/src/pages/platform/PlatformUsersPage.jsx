@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import {
     createSystemAdminUser,
@@ -35,6 +35,7 @@ export default function PlatformUsersPage() {
     const [total, setTotal] = useState(0)
     const [offset, setOffset] = useState(0)
     const [search, setSearch] = useState('')
+    const [debouncedSearch, setDebouncedSearch] = useState('')
     const [role, setRole] = useState('')
     const [accountStatus, setAccountStatus] = useState('')
     const [loading, setLoading] = useState(true)
@@ -56,15 +57,27 @@ export default function PlatformUsersPage() {
     const limit = 25
 
     const currentScope = userId || ''
+    const currentScopeRef = useRef(currentScope)
+    useEffect(() => {
+        currentScopeRef.current = currentScope
+    }, [currentScope])
     const visibleError = error && error.scope === currentScope ? error.message : ''
     const visibleSuccess = success && success.scope === currentScope ? success.message : ''
 
-    const loadUsers = useCallback(async (nextOffset = 0) => {
+    useEffect(() => {
+        const timer = window.setTimeout(() => {
+            setDebouncedSearch(search.trim())
+        }, 250)
+        return () => window.clearTimeout(timer)
+    }, [search])
+
+    const loadUsers = useCallback(async (nextOffset = 0, searchOverride = undefined) => {
         setLoading(true)
         setError(null)
         try {
+            const effectiveSearch = searchOverride !== undefined ? searchOverride.trim() : debouncedSearch
             const res = await getSystemAdminUsers({
-                search: search.trim(),
+                search: effectiveSearch,
                 role,
                 accountStatus,
                 limit,
@@ -74,21 +87,24 @@ export default function PlatformUsersPage() {
             setTotal(Number(res?.total || 0))
             setOffset(nextOffset)
         } catch (err) {
-            setError({ scope: currentScope, message: err?.message || 'Unable to load platform users.' })
+            setError({ scope: currentScopeRef.current, message: err?.message || 'Unable to load platform users.' })
         } finally {
             setLoading(false)
         }
-    }, [accountStatus, currentScope, role, search])
+    }, [accountStatus, debouncedSearch, role])
 
     useEffect(() => {
         const timer = window.setTimeout(() => {
             void loadUsers(0)
-            getSystemAdminOrganizations({ limit: 100 })
-                .then((res) => setOrganizations(res?.organizations || []))
-                .catch(() => {})
         }, 0)
         return () => window.clearTimeout(timer)
     }, [loadUsers])
+
+    useEffect(() => {
+        getSystemAdminOrganizations({ limit: 100 })
+            .then((res) => setOrganizations(res?.organizations || []))
+            .catch(() => {})
+    }, [])
 
     async function handleConfirmToggle() {
         if (!confirmUser) return
@@ -331,13 +347,61 @@ export default function PlatformUsersPage() {
                 </>
             ) : (
                 <section className="psa-card">
-                    <form className="psa-filter-bar" onSubmit={(e) => { e.preventDefault(); loadUsers(0) }}>
-                        <input className="psa-input" type="search" placeholder="Search name, email, or organization..." value={search} onChange={(e) => setSearch(e.target.value)} style={{ flex: 1, minWidth: 200 }} />
+                    <form className="psa-filter-bar" onSubmit={(e) => { e.preventDefault(); setDebouncedSearch(search.trim()); loadUsers(0, search) }}>
+                        <div style={{ position: 'relative', flex: 1, minWidth: 240, display: 'flex', alignItems: 'center' }}>
+                            <svg
+                                aria-hidden="true"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                style={{ position: 'absolute', left: 12, width: 16, height: 16, color: '#697386', pointerEvents: 'none' }}
+                            >
+                                <circle cx="11" cy="11" r="8" />
+                                <path d="m21 21-4.3-4.3" />
+                            </svg>
+                            <input
+                                className="psa-input"
+                                type="text"
+                                aria-label="Search users"
+                                placeholder="Search by name, email, or organization..."
+                                value={search}
+                                onChange={(e) => setSearch(e.target.value)}
+                                style={{ width: '100%', paddingLeft: 36, paddingRight: search ? 34 : 12 }}
+                            />
+                            {search && (
+                                <button
+                                    type="button"
+                                    aria-label="Clear search"
+                                    onClick={() => {
+                                        setSearch('')
+                                        setDebouncedSearch('')
+                                        void loadUsers(0, '')
+                                    }}
+                                    style={{
+                                        position: 'absolute',
+                                        right: 8,
+                                        background: 'none',
+                                        border: 'none',
+                                        color: '#697386',
+                                        cursor: 'pointer',
+                                        fontSize: 16,
+                                        lineHeight: 1,
+                                        padding: '4px 6px',
+                                    }}
+                                >
+                                    ×
+                                </button>
+                            )}
+                        </div>
                         <select className="psa-select" value={role} onChange={(e) => setRole(e.target.value)}>
                             <option value="">All Roles</option>
-                            <option value="ADMIN">Org Admin</option>
+                            <option value="ADMIN">Admin</option>
                             <option value="MANAGER">Manager</option>
                             <option value="MEMBER">Developer</option>
+                            <option value="VIEWER">Viewer</option>
                         </select>
                         <select className="psa-select" value={accountStatus} onChange={(e) => setAccountStatus(e.target.value)}>
                             <option value="">All Statuses</option>
@@ -345,7 +409,21 @@ export default function PlatformUsersPage() {
                             <option value="SUSPENDED">Suspended</option>
                             <option value="INACTIVE">Inactive</option>
                         </select>
-                        <button type="submit" className="psa-btn psa-btn-secondary">Apply</button>
+                        <button type="submit" className="psa-btn psa-btn-primary">Search</button>
+                        {(search || role || accountStatus) && (
+                            <button
+                                type="button"
+                                className="psa-btn psa-btn-secondary"
+                                onClick={() => {
+                                    setSearch('')
+                                    setDebouncedSearch('')
+                                    setRole('')
+                                    setAccountStatus('')
+                                }}
+                            >
+                                Reset
+                            </button>
+                        )}
                     </form>
 
                     {loading ? <LoadingSkeleton rows={5} /> : users.length === 0 ? (
