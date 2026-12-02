@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useOutletContext, useParams } from 'react-router-dom'
 import {
     approveOrgAdminRequest,
+    getOrgAdminRequestById,
     getOrgAdminRequests,
     getSystemAdminOrganizations,
     rejectOrgAdminRequest,
@@ -54,9 +55,15 @@ export default function PlatformAdminRequestsPage() {
             setRequests(items)
             setOrganizations(orgRes?.organizations || [])
             if (requestId) {
-                const match = items.find((item) => item.id === requestId) || null
+                let match = items.find((item) => item.id === requestId) || null
+                if (!match) {
+                    const detailRes = await getOrgAdminRequestById(requestId).catch(() => null)
+                    match = detailRes?.request || detailRes || null
+                }
                 setActiveRequest(match)
                 if (match) setApproveOrgId(match.organizationId || '')
+            } else {
+                setActiveRequest(null)
             }
         } catch (err) {
             setError(err?.message || 'Unable to load Organization Admin requests.')

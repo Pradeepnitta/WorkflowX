@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
     createOrganizationUser,
@@ -65,6 +65,10 @@ export default function AdminPage({ initialTab = 'users' }) {
     const navigate = useNavigate()
 
     const [organizations, setOrganizations] = useState([])
+    const organizationsRef = useRef([])
+    useEffect(() => {
+        organizationsRef.current = organizations
+    }, [organizations])
     const [organizationId, setOrganizationId] = useState('')
     const [members, setMembers] = useState([])
     const [projects, setProjects] = useState([])
@@ -209,7 +213,7 @@ export default function AdminPage({ initialTab = 'users' }) {
         ])
             .then(([loadedMembers, loadedProjects, loadedTeams, loadedOverview]) => {
                 if (!current) return
-                const selectedOrg = organizations.find((o) => o.id === organizationId)
+                const selectedOrg = organizationsRef.current.find((o) => o.id === organizationId)
                 if (selectedOrg) {
                     setOrgName(selectedOrg.name || '')
                     setOrgDescription(selectedOrg.description || '')
@@ -229,7 +233,7 @@ export default function AdminPage({ initialTab = 'users' }) {
         return () => {
             current = false
         }
-    }, [organizationId, organizations])
+    }, [organizationId])
 
     useEffect(() => {
         if (!organizationId) return

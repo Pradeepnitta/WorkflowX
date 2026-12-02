@@ -72,6 +72,10 @@ export async function getOrgAdminRequests(filters = {}) {
     return authenticatedRequest(`/api/platform/organization-admin-requests${queryString(filters)}`)
 }
 
+export async function getOrgAdminRequestById(requestId) {
+    return authenticatedRequest(`/api/platform/org-admin-requests/${encodeURIComponent(requestId)}`)
+}
+
 export async function approveOrgAdminRequest(requestId, input = {}) {
     return authenticatedRequest(`/api/platform/organization-admin-requests/${encodeURIComponent(requestId)}/approve`, {
         method: 'POST',
