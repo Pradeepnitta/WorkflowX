@@ -75,7 +75,7 @@ export async function assertTaskAccess(client, taskId, userId, { write = false }
         assertCanManageProject(project, organizationMembership, projectMembership, userId)
         return { task, project, organizationMembership }
     }
-    if (role === 'MEMBER' && task.assigneeId === userId) {
+    if (role === 'MEMBER' && (task.assigneeId === userId || (!write && (projectMembership || project.visibility === 'ORGANIZATION')))) {
         return { task, project, organizationMembership }
     }
     if (!write && role === 'VIEWER' && projectMembership) {

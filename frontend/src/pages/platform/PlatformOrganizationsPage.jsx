@@ -27,7 +27,13 @@ export default function PlatformOrganizationsPage({ mode = 'list' }) {
     const [organizations, setOrganizations] = useState([])
     const [total, setTotal] = useState(0)
     const [offset, setOffset] = useState(0)
-    const [search, setSearch] = useState(searchParams.get('search') || '')
+    const urlSearch = searchParams.get('search') || ''
+    const [prevUrlSearch, setPrevUrlSearch] = useState(urlSearch)
+    const [search, setSearch] = useState(urlSearch)
+    if (prevUrlSearch !== urlSearch) {
+        setPrevUrlSearch(urlSearch)
+        setSearch(urlSearch)
+    }
     const [statusFilter, setStatusFilter] = useState('')
     const [sort, setSort] = useState('NEWEST')
     const [loading, setLoading] = useState(true)

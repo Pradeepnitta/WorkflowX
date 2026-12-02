@@ -8,7 +8,7 @@ export async function processJob(job) {
     const notificationType = {
         TASK_ASSIGNED: 'TASK_ASSIGNED',
         DEADLINE_REMINDER: 'DEADLINE_REMINDER',
-        TASK_OVERDUE: 'TASK_OVERDUE',
+        TASK_OVERDUE: 'DEADLINE_REMINDER',
     }[name]
     if (!notificationType) return { success: true, processedAt: new Date().toISOString() }
 

@@ -62,10 +62,12 @@ export function createOrganizationService(organizationRepository) {
 
         async updateMemberRole(organizationId, targetUserId, role, adminUserId) {
             if (!organizationId || !targetUserId) throw serviceError('Organization and target user are required', 400)
-            if (!validRoles.has(role)) throw serviceError('Invalid organization role. Must be ADMIN, MANAGER, MEMBER, or VIEWER', 400)
+            const rawRole = typeof role === 'string' ? role.trim().toUpperCase() : ''
+            const normalizedRole = rawRole === 'DEVELOPER' ? 'MEMBER' : rawRole
+            if (!validRoles.has(normalizedRole)) throw serviceError('Invalid organization role. Must be ADMIN, MANAGER, MEMBER, or VIEWER', 400)
             if (!adminUserId) throw serviceError('Authentication required', 401)
 
-            const updated = await organizationRepository.updateMemberRole({ organizationId, targetUserId, role, adminUserId })
+            const updated = await organizationRepository.updateMemberRole({ organizationId, targetUserId, role: normalizedRole, adminUserId })
             return {
                 userId: updated.userId,
                 role: updated.role,
@@ -104,7 +106,8 @@ export function createOrganizationService(organizationRepository) {
             const name = typeof input.name === 'string' ? input.name.trim() : ''
             const email = typeof input.email === 'string' ? input.email.trim().toLowerCase() : ''
             const password = typeof input.password === 'string' ? input.password : ''
-            const role = typeof input.role === 'string' ? input.role.trim().toUpperCase() : 'MEMBER'
+            const rawRole = typeof input.role === 'string' ? input.role.trim().toUpperCase() : 'MEMBER'
+            const role = rawRole === 'DEVELOPER' ? 'MEMBER' : rawRole
             const accountStatus = typeof input.accountStatus === 'string' ? input.accountStatus.trim().toUpperCase() : 'ACTIVE'
 
             if (name.length < 2) throw serviceError('Full name must be at least 2 characters', 400)

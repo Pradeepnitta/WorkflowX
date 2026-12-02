@@ -38,15 +38,25 @@ export default function PlatformNotificationsPage() {
     }, [load])
 
     async function handleMarkRead(id) {
-        await markNotificationRead(id)
-        await load()
-        if (refreshShellCounts) await refreshShellCounts()
+        setError('')
+        try {
+            await markNotificationRead(id)
+            await load()
+            if (refreshShellCounts) await refreshShellCounts()
+        } catch (err) {
+            setError(err?.message || 'Unable to mark notification as read.')
+        }
     }
 
     async function handleMarkAllRead() {
-        await markAllNotificationsRead()
-        await load()
-        if (refreshShellCounts) await refreshShellCounts()
+        setError('')
+        try {
+            await markAllNotificationsRead()
+            await load()
+            if (refreshShellCounts) await refreshShellCounts()
+        } catch (err) {
+            setError(err?.message || 'Unable to mark all notifications as read.')
+        }
     }
 
     const filtered = notifications.filter((n) => (

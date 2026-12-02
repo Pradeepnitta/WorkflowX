@@ -66,7 +66,11 @@ function LoginPage({ initialMode = 'workspace' }) {
 
             if (destination === '/' || destination === '/login' || destination === '/org/login') {
                 const orgs = await getOrganizations().catch(() => [])
-                const primaryOrg = Array.isArray(orgs) && orgs.length > 0 ? orgs[0] : null
+                const rolePriority = { ADMIN: 4, MANAGER: 3, MEMBER: 2, VIEWER: 1 }
+                const sortedOrgs = Array.isArray(orgs)
+                    ? [...orgs].sort((a, b) => (rolePriority[b.role] || 0) - (rolePriority[a.role] || 0))
+                    : []
+                const primaryOrg = sortedOrgs[0] || null
                 const role = String(primaryOrg?.role || '').toUpperCase()
                 if (role === 'ADMIN') {
                     navigate('/org/dashboard', { replace: true })

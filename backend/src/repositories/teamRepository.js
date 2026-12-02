@@ -253,7 +253,10 @@ export async function addMember({ teamId, userId, memberUserId }) {
              VALUES ($1, $2, 'TEAM_MEMBER_ADDED', 'TEAM', $3, 'SUCCESS', $4::jsonb, $5)`,
             [randomUUID(), userId, teamId, JSON.stringify({ organizationId: team.organizationId, memberUserId }), now]
         )
-        return result.rows[0] || { teamId, userId: memberUserId, joinedAt: now }
+        return {
+            ...(result.rows[0] || { teamId, userId: memberUserId, joinedAt: now }),
+            organizationId: team.organizationId,
+        }
     })
 }
 
@@ -277,14 +280,17 @@ export async function removeMember({ teamId, userId, memberUserId }) {
             `DELETE FROM "TeamMember" WHERE "teamId" = $1 AND "userId" = $2 RETURNING *`,
             [teamId, memberUserId]
         )
-        return result.rows[0] || { teamId, userId: memberUserId }
+        return {
+            ...(result.rows[0] || { teamId, userId: memberUserId }),
+            organizationId: team.organizationId,
+        }
     })
 }
 
 export async function deleteTeam({ teamId, userId }) {
     return withTransaction(async (client) => {
-        await getManageableTeam(client, teamId, userId)
+        const { team } = await getManageableTeam(client, teamId, userId)
         await client.query(`DELETE FROM "Team" WHERE id = $1`, [teamId])
-        return { id: teamId, deleted: true }
+        return { id: teamId, organizationId: team.organizationId, deleted: true }
     })
 }

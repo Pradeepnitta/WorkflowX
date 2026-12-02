@@ -44,8 +44,12 @@ function DashboardHomeRoute() {
     if (String(organization?.role || '').toUpperCase() === 'MANAGER') {
         return <Navigate to="/manager" replace />
     }
-    if (String(organization?.role || '').toUpperCase() === 'MEMBER') {
+    const role = String(organization?.role || '').toUpperCase()
+    if (role === 'MEMBER') {
         return <Navigate to="/developer" replace />
+    }
+    if (role === 'VIEWER') {
+        return <Navigate to="/" replace />
     }
     if (user?.systemRole === 'ADMIN' && user?.accountStatus === 'ACTIVE') {
         return <Navigate to="/overview" replace />
@@ -92,8 +96,12 @@ function NonDeveloperRoute({ children }) {
         return <main className="feature-page"><p className="loading-state">Loading your workspace…</p></main>
     }
 
-    if (String(organization?.role || '').toUpperCase() === 'MEMBER') {
+    const role = String(organization?.role || '').toUpperCase()
+    if (role === 'MEMBER') {
         return <Navigate to="/developer" replace />
+    }
+    if (role === 'VIEWER') {
+        return <Navigate to="/" replace />
     }
 
     return children

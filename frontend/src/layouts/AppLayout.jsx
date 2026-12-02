@@ -704,7 +704,7 @@ export default function AppLayout() {
                                 <button id="restricted-logout-btn" type="button" className="primary-button" onClick={handleSignOut} style={{ background: '#dc2626' }}>Log Out &amp; Switch Role</button>
                             </div>
                         </div>
-                    ) : (currentPath === '/analytics' || currentPath === '/members') && !isManager ? (
+                    ) : organizationLoaded && (currentPath === '/analytics' || currentPath === '/members') && !isManager ? (
                         <div
                             style={{ maxWidth: '540px', margin: '60px auto', background: '#fff', border: '1px solid #fef3c7', borderRadius: '12px', padding: '36px', textAlign: 'center', boxShadow: '0 4px 12px rgba(0,0,0,0.06)' }}
                         >

@@ -69,24 +69,24 @@ export function createTeamService(teamRepository) {
             if (!teamId || !memberUserId) throw serviceError('Team and member are required', 400)
             if (!userId) throw serviceError('Authentication required', 401)
 
-            await teamRepository.addMember({ teamId, userId, memberUserId })
-            return { teamId, userId: memberUserId }
+            const added = await teamRepository.addMember({ teamId, userId, memberUserId })
+            return { teamId, userId: memberUserId, ...(added?.organizationId ? { organizationId: added.organizationId } : {}) }
         },
 
         async removeMember(teamId, memberUserId, userId) {
             if (!teamId || !memberUserId) throw serviceError('Team and member are required', 400)
             if (!userId) throw serviceError('Authentication required', 401)
 
-            await teamRepository.removeMember({ teamId, userId, memberUserId })
-            return { teamId, userId: memberUserId }
+            const removed = await teamRepository.removeMember({ teamId, userId, memberUserId })
+            return { teamId, userId: memberUserId, ...(removed?.organizationId ? { organizationId: removed.organizationId } : {}) }
         },
 
         async removeTeam(teamId, userId) {
             if (!teamId) throw serviceError('Team is required', 400)
             if (!userId) throw serviceError('Authentication required', 401)
 
-            await teamRepository.deleteTeam({ teamId, userId })
-            return { id: teamId, deleted: true }
+            const removed = await teamRepository.deleteTeam({ teamId, userId })
+            return { id: teamId, deleted: true, ...(removed?.organizationId ? { organizationId: removed.organizationId } : {}) }
         },
     }
 }

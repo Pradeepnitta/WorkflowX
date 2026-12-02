@@ -330,7 +330,7 @@ export default function AdminOverviewPage() {
                             setMembers(d.memberList)
                             setAuditLogs(d.logs)
                             setTasks(d.allTasks)
-                        })}
+                        }).catch((err) => setError(err?.message || 'Unable to refresh overview.'))}
                     >
                         Refresh
                     </button>

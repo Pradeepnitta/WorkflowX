@@ -39,7 +39,7 @@ export default function PlatformDashboardPage() {
                 getSystemAdminOverview({ registeredSince: sinceIso }),
                 getOrgAdminRequests({ status: 'PENDING', limit: 1 }),
                 getSystemAdminAuditLogs({ limit: 6, offset: 0 }),
-                fetch('/api/health').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+                fetch(`${import.meta.env.VITE_API_URL || ''}/api/health`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
             ])
             setOverview(ov)
             setPendingCount(Number(reqRes?.total || reqRes?.items?.length || 0))
@@ -276,7 +276,7 @@ export default function PlatformDashboardPage() {
                     <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
                             <span>Backend API:</span>
-                            <StatusBadge status={health.status === 'ok' || health.ok ? 'ACTIVE' : 'WARNING'} />
+                            <StatusBadge status={health.status === 'healthy' || health.status === 'ok' || health.ok ? 'ACTIVE' : 'WARNING'} />
                         </div>
                         {health.database !== undefined && (
                             <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>

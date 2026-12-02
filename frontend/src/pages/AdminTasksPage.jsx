@@ -69,6 +69,12 @@ export default function AdminTasksPage() {
     const [viewMode, setViewMode] = useState('list')
     const [searchQuery, setSearchQuery] = useState('')
     const [projectFilter, setProjectFilter] = useState(queryProjectId || 'ALL')
+    const [prevQueryProject, setPrevQueryProject] = useState(queryProjectId)
+    if (prevQueryProject !== queryProjectId) {
+        setPrevQueryProject(queryProjectId)
+        const matched = projects.find((p) => p.id === queryProjectId || String(p.name || '').toLowerCase() === queryProjectId.toLowerCase())
+        setProjectFilter(matched ? matched.id : (queryProjectId || 'ALL'))
+    }
     const [assigneeFilter, setAssigneeFilter] = useState('ALL')
     const [statusFilter, setStatusFilter] = useState('ALL')
     const [priorityFilter, setPriorityFilter] = useState('ALL')
@@ -262,7 +268,7 @@ export default function AdminTasksPage() {
             if (q && ![t.title, t.description, t.projectName].some((v) => String(v || '').toLowerCase().includes(q))) {
                 return false
             }
-            if (projectFilter !== 'ALL' && t.projectId !== projectFilter) return false
+            if (projectFilter !== 'ALL' && t.projectId !== projectFilter && String(t.projectName || '').toLowerCase() !== String(projectFilter || '').toLowerCase()) return false
             if (assigneeFilter !== 'ALL') {
                 if (assigneeFilter === 'UNASSIGNED' && t.assigneeId) return false
                 if (assigneeFilter !== 'UNASSIGNED' && t.assigneeId !== assigneeFilter) return false
@@ -510,7 +516,7 @@ export default function AdminTasksPage() {
                     <button
                         type="button"
                         className="at-btn-secondary"
-                        onClick={() => loadAll(organizationId).then((d) => d && setTasks(d.allTasks))}
+                        onClick={() => loadAll(organizationId).then((d) => d && setTasks(d.allTasks)).catch((err) => setError(err?.message || 'Unable to refresh tasks.'))}
                     >
                         Refresh
                     </button>
