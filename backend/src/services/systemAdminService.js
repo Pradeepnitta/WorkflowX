@@ -75,6 +75,18 @@ export function createSystemAdminService(systemAdminRepository) {
             const name = typeof input.name === 'string' ? input.name.trim() : ''
             const email = typeof input.email === 'string' ? input.email.trim().toLowerCase() : ''
             const password = typeof input.password === 'string' ? input.password : ''
+            const rawRole = typeof input.organizationRole === 'string' ? input.organizationRole.trim().toUpperCase() : ''
+            const roleAliasMap = {
+                ADMIN: 'ADMIN',
+                ORGANIZATION_ADMIN: 'ADMIN',
+                MANAGER: 'MANAGER',
+                MEMBER: 'MEMBER',
+                DEVELOPER: 'MEMBER',
+                VIEWER: 'VIEWER',
+            }
+            const organizationRole = rawRole ? (roleAliasMap[rawRole] || rawRole) : ''
+            const organizationId = typeof input.organizationId === 'string' ? input.organizationId.trim() : ''
+
             const systemRole = typeof input.systemRole === 'string' ? input.systemRole.trim().toUpperCase() : 'USER'
             const accountStatus = typeof input.accountStatus === 'string' ? input.accountStatus.trim().toUpperCase() : 'ACTIVE'
 
@@ -83,6 +95,15 @@ export function createSystemAdminService(systemAdminRepository) {
             if (password.length < 8) throw serviceError('Password must be at least 8 characters', 400)
             if (!allowedSystemRoles.has(systemRole)) throw serviceError('Invalid system role', 400)
             if (!allowedAccountStatuses.has(accountStatus)) throw serviceError('Invalid account status', 400)
+            if (organizationRole && !allowedMembershipRoles.has(organizationRole)) {
+                throw serviceError('Invalid organization role', 400)
+            }
+            if (organizationRole && !organizationId) {
+                throw serviceError('Organization is required when assigning an organization role', 400)
+            }
+            if (organizationId && !uuidPattern.test(organizationId)) {
+                throw serviceError('Organization ID must be valid', 400)
+            }
 
             const passwordHash = await hashPassword(password)
             return systemAdminRepository.createUser({
@@ -92,6 +113,8 @@ export function createSystemAdminService(systemAdminRepository) {
                 passwordHash,
                 systemRole,
                 accountStatus,
+                organizationId: organizationId || null,
+                organizationRole: organizationId ? (organizationRole || 'MEMBER') : null,
             })
         },
 

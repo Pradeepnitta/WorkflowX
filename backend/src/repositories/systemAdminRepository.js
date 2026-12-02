@@ -172,7 +172,16 @@ export async function listUsers({ search, role, accountStatus, limit, offset }) 
     return { users: usersResult.rows, total: countResult.rows[0]?.count || 0 }
 }
 
-export async function createUser({ actorUserId, name, email, passwordHash, systemRole, accountStatus }) {
+export async function createUser({
+    actorUserId,
+    name,
+    email,
+    passwordHash,
+    systemRole,
+    accountStatus,
+    organizationId = null,
+    organizationRole = null,
+}) {
     return withTransaction(async (client) => {
         await assertAdminWithClient(client, actorUserId)
 
@@ -184,6 +193,13 @@ export async function createUser({ actorUserId, name, email, passwordHash, syste
             throw serviceError('A user with that email already exists', 409)
         }
 
+        if (organizationId) {
+            const orgRes = await client.query(`SELECT id FROM "Organization" WHERE id = $1 LIMIT 1`, [organizationId])
+            if (orgRes.rows.length === 0) {
+                throw serviceError('Organization not found', 404)
+            }
+        }
+
         const userId = randomUUID()
         const now = new Date()
         const createdRes = await client.query(
@@ -192,14 +208,23 @@ export async function createUser({ actorUserId, name, email, passwordHash, syste
              RETURNING id, name, email, "avatarUrl", "systemRole", "accountStatus", "createdAt", "lastActiveAt"`,
             [userId, name, email, passwordHash, systemRole, accountStatus, now, now]
         )
+        const memberships = []
+        if (organizationId && organizationRole) {
+            await client.query(
+                `INSERT INTO "OrganizationMember" ("organizationId", "userId", role, "joinedAt")
+                 VALUES ($1, $2, $3, $4)`,
+                [organizationId, userId, organizationRole, now]
+            )
+            memberships.push({ organizationId, role: organizationRole })
+        }
         await client.query(
             `INSERT INTO "AuditLog" (
                 id, "actorUserId", action, "resourceType", "resourceId", result, details, "createdAt"
              )
              VALUES ($1, $2, 'USER_CREATED', 'USER', $3, 'SUCCESS', $4::jsonb, $5)`,
-            [randomUUID(), actorUserId, userId, JSON.stringify({ systemRole, accountStatus }), now]
+            [randomUUID(), actorUserId, userId, JSON.stringify({ systemRole, accountStatus, organizationId, organizationRole }), now]
         )
-        return createdRes.rows[0]
+        return { ...createdRes.rows[0], memberships }
     })
 }
 

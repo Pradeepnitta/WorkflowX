@@ -2,9 +2,24 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import {
     createSystemAdminUser,
+    getSystemAdminOrganizations,
     getSystemAdminUsers,
     updateSystemAdminUser,
 } from '../../services/systemAdminService.js'
+
+const ROLE_LABELS = {
+    SUPER_ADMIN: 'Platform Super Admin',
+    ADMIN: 'Admin',
+    MANAGER: 'Manager',
+    MEMBER: 'Developer',
+    VIEWER: 'Viewer',
+}
+
+function formatUserRole(user) {
+    if (user?.systemRole === 'ADMIN') return 'Platform Super Admin'
+    const firstRole = String(user?.memberships?.[0]?.role || '').toUpperCase()
+    return ROLE_LABELS[firstRole] || 'User'
+}
 import {
     ConfirmationModal,
     EmptyState,
@@ -28,7 +43,15 @@ export default function PlatformUsersPage() {
     const [confirmUser, setConfirmUser] = useState(null)
     const [busy, setBusy] = useState(false)
     const [showCreate, setShowCreate] = useState(false)
-    const [newUser, setNewUser] = useState({ name: '', email: '', password: '', systemRole: 'USER', accountStatus: 'ACTIVE' })
+    const [organizations, setOrganizations] = useState([])
+    const [newUser, setNewUser] = useState({
+        name: '',
+        email: '',
+        password: '',
+        roleChoice: 'MEMBER',
+        organizationId: '',
+        accountStatus: 'ACTIVE',
+    })
 
     const limit = 25
 
@@ -54,7 +77,12 @@ export default function PlatformUsersPage() {
     }, [accountStatus, role, search])
 
     useEffect(() => {
-        const timer = window.setTimeout(() => { void loadUsers(0) }, 0)
+        const timer = window.setTimeout(() => {
+            void loadUsers(0)
+            getSystemAdminOrganizations({ limit: 100 })
+                .then((res) => setOrganizations(res?.organizations || []))
+                .catch(() => {})
+        }, 0)
         return () => window.clearTimeout(timer)
     }, [loadUsers])
 
@@ -81,9 +109,20 @@ export default function PlatformUsersPage() {
         setError('')
         setSuccess('')
         try {
-            const created = await createSystemAdminUser(newUser)
+            const isSuperAdmin = newUser.roleChoice === 'SUPER_ADMIN'
+            const payload = {
+                name: newUser.name,
+                email: newUser.email,
+                password: newUser.password,
+                systemRole: isSuperAdmin ? 'ADMIN' : 'USER',
+                accountStatus: newUser.accountStatus,
+                ...(!isSuperAdmin && newUser.organizationId
+                    ? { organizationId: newUser.organizationId, organizationRole: newUser.roleChoice }
+                    : {}),
+            }
+            const created = await createSystemAdminUser(payload)
             setShowCreate(false)
-            setNewUser({ name: '', email: '', password: '', systemRole: 'USER', accountStatus: 'ACTIVE' })
+            setNewUser({ name: '', email: '', password: '', roleChoice: 'MEMBER', organizationId: '', accountStatus: 'ACTIVE' })
             setSuccess(`Created account for ${created.email}.`)
             await loadUsers(0)
         } catch (err) {
@@ -116,12 +155,30 @@ export default function PlatformUsersPage() {
                         <label className="psa-field">Name *<input className="psa-input" required value={newUser.name} onChange={(e) => setNewUser((u) => ({ ...u, name: e.target.value }))} /></label>
                         <label className="psa-field">Email *<input className="psa-input" type="email" required value={newUser.email} onChange={(e) => setNewUser((u) => ({ ...u, email: e.target.value }))} /></label>
                         <label className="psa-field">Password *<input className="psa-input" type="password" minLength={8} required value={newUser.password} onChange={(e) => setNewUser((u) => ({ ...u, password: e.target.value }))} /></label>
-                        <label className="psa-field">System Role
-                            <select className="psa-select" value={newUser.systemRole} onChange={(e) => setNewUser((u) => ({ ...u, systemRole: e.target.value }))}>
-                                <option value="USER">USER</option>
-                                <option value="ADMIN">ADMIN</option>
+                        <label className="psa-field">Role *
+                            <select className="psa-select" value={newUser.roleChoice} onChange={(e) => setNewUser((u) => ({ ...u, roleChoice: e.target.value }))}>
+                                <option value="ADMIN">Admin</option>
+                                <option value="MANAGER">Manager</option>
+                                <option value="MEMBER">Developer</option>
+                                <option value="VIEWER">Viewer</option>
+                                <option value="SUPER_ADMIN">Platform Super Admin</option>
                             </select>
                         </label>
+                        {newUser.roleChoice !== 'SUPER_ADMIN' && (
+                            <label className="psa-field">Organization *
+                                <select
+                                    className="psa-select"
+                                    required
+                                    value={newUser.organizationId}
+                                    onChange={(e) => setNewUser((u) => ({ ...u, organizationId: e.target.value }))}
+                                >
+                                    <option value="">Select organization...</option>
+                                    {organizations.map((org) => (
+                                        <option key={org.id} value={org.id}>{org.name}</option>
+                                    ))}
+                                </select>
+                            </label>
+                        )}
                     </div>
                     <div><button type="submit" className="psa-btn psa-btn-primary" disabled={busy}>Create User</button></div>
                 </form>
@@ -178,8 +235,8 @@ export default function PlatformUsersPage() {
                                             <tr key={u.id}>
                                                 <td><strong>{u.name}</strong></td>
                                                 <td>{u.email}</td>
-                                                <td>{u.systemRole}</td>
-                                                <td>{u.organizationCount ?? u.organizations?.length ?? 0}</td>
+                                                <td>{formatUserRole(u)}</td>
+                                                <td>{u.organizationCount ?? u.memberships?.length ?? 0}</td>
                                                 <td><StatusBadge status={u.accountStatus || 'ACTIVE'} /></td>
                                                 <td>{new Date(u.createdAt).toLocaleDateString()}</td>
                                                 <td>{u.lastActiveAt ? new Date(u.lastActiveAt).toLocaleDateString() : 'Never'}</td>
