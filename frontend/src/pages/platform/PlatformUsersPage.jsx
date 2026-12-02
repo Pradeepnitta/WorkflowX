@@ -38,8 +38,8 @@ export default function PlatformUsersPage() {
     const [role, setRole] = useState('')
     const [accountStatus, setAccountStatus] = useState('')
     const [loading, setLoading] = useState(true)
-    const [error, setError] = useState('')
-    const [success, setSuccess] = useState('')
+    const [error, setError] = useState(null)
+    const [success, setSuccess] = useState(null)
     const [confirmUser, setConfirmUser] = useState(null)
     const [busy, setBusy] = useState(false)
     const [showCreate, setShowCreate] = useState(false)
@@ -55,9 +55,13 @@ export default function PlatformUsersPage() {
 
     const limit = 25
 
+    const currentScope = userId || ''
+    const visibleError = error && error.scope === currentScope ? error.message : ''
+    const visibleSuccess = success && success.scope === currentScope ? success.message : ''
+
     const loadUsers = useCallback(async (nextOffset = 0) => {
         setLoading(true)
-        setError('')
+        setError(null)
         try {
             const res = await getSystemAdminUsers({
                 search: search.trim(),
@@ -70,11 +74,11 @@ export default function PlatformUsersPage() {
             setTotal(Number(res?.total || 0))
             setOffset(nextOffset)
         } catch (err) {
-            setError(err?.message || 'Unable to load platform users.')
+            setError({ scope: currentScope, message: err?.message || 'Unable to load platform users.' })
         } finally {
             setLoading(false)
         }
-    }, [accountStatus, role, search])
+    }, [accountStatus, currentScope, role, search])
 
     useEffect(() => {
         const timer = window.setTimeout(() => {
@@ -89,15 +93,15 @@ export default function PlatformUsersPage() {
     async function handleConfirmToggle() {
         if (!confirmUser) return
         setBusy(true)
-        setError('')
+        setError(null)
         try {
             const nextStatus = confirmUser.accountStatus === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE'
             const updated = await updateSystemAdminUser(confirmUser.id, { accountStatus: nextStatus })
             setUsers((curr) => curr.map((u) => (u.id === confirmUser.id ? { ...u, ...updated } : u)))
-            setSuccess(`Updated account status for ${confirmUser.email} to ${nextStatus}.`)
+            setSuccess({ scope: currentScope, message: `Updated account status for ${confirmUser.email} to ${nextStatus}.` })
             setConfirmUser(null)
         } catch (err) {
-            setError(err?.message || 'Unable to update user status.')
+            setError({ scope: currentScope, message: err?.message || 'Unable to update user status.' })
         } finally {
             setBusy(false)
         }
@@ -106,8 +110,8 @@ export default function PlatformUsersPage() {
     async function handleCreateUser(event) {
         event.preventDefault()
         setBusy(true)
-        setError('')
-        setSuccess('')
+        setError(null)
+        setSuccess(null)
         try {
             const isSuperAdmin = newUser.roleChoice === 'SUPER_ADMIN'
             const payload = {
@@ -123,35 +127,42 @@ export default function PlatformUsersPage() {
             const created = await createSystemAdminUser(payload)
             setShowCreate(false)
             setNewUser({ name: '', email: '', password: '', roleChoice: 'MEMBER', organizationId: '', accountStatus: 'ACTIVE' })
-            setSuccess(`Created account for ${created.email}.`)
+            setSuccess({ scope: currentScope, message: `Created account for ${created.email}.` })
             await loadUsers(0)
         } catch (err) {
-            setError(err?.message || 'Unable to create user.')
+            setError({ scope: currentScope, message: err?.message || 'Unable to create user.' })
         } finally {
             setBusy(false)
         }
     }
 
     const selectedUser = userId ? users.find((u) => u.id === userId) : null
-    const [profileSystemRole, setProfileSystemRole] = useState('')
-    const [profileAccountStatus, setProfileAccountStatus] = useState('')
+    const [profileDraft, setProfileDraft] = useState({ userId: '', systemRole: '', accountStatus: '' })
+    const activeProfileSystemRole = (profileDraft.userId === currentScope ? profileDraft.systemRole : '') || selectedUser?.systemRole || 'USER'
+    const activeProfileAccountStatus = (profileDraft.userId === currentScope ? profileDraft.accountStatus : '') || selectedUser?.accountStatus || 'ACTIVE'
+
+    useEffect(() => {
+        if (!success) return undefined
+        const timer = window.setTimeout(() => setSuccess(null), 5000)
+        return () => window.clearTimeout(timer)
+    }, [success])
 
     async function handleSaveUserProfile(event) {
         event.preventDefault()
         if (!selectedUser || busy) return
         setBusy(true)
-        setError('')
-        setSuccess('')
+        setError(null)
+        setSuccess(null)
         try {
             const changes = {
-                systemRole: profileSystemRole || selectedUser.systemRole || 'USER',
-                accountStatus: profileAccountStatus || selectedUser.accountStatus || 'ACTIVE',
+                systemRole: activeProfileSystemRole,
+                accountStatus: activeProfileAccountStatus,
             }
             const updated = await updateSystemAdminUser(selectedUser.id, changes)
             setUsers((curr) => curr.map((u) => (u.id === selectedUser.id ? { ...u, ...updated } : u)))
-            setSuccess(`Updated system role and status for ${selectedUser.email}.`)
+            setSuccess({ scope: currentScope, message: `Updated system role and status for ${selectedUser.email}.` })
         } catch (err) {
-            setError(err?.message || 'Unable to update user profile.')
+            setError({ scope: currentScope, message: err?.message || 'Unable to update user profile.' })
         } finally {
             setBusy(false)
         }
@@ -169,8 +180,32 @@ export default function PlatformUsersPage() {
                 }
             />
 
-            {error && <div className="psa-alert error">{error}</div>}
-            {success && <div className="psa-alert success">{success}</div>}
+            {visibleError && (
+                <div className="psa-alert error" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+                    <span>{visibleError}</span>
+                    <button
+                        type="button"
+                        aria-label="Dismiss error"
+                        onClick={() => setError(null)}
+                        style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', fontSize: 16, lineHeight: 1, padding: '0 4px' }}
+                    >
+                        ×
+                    </button>
+                </div>
+            )}
+            {visibleSuccess && (
+                <div className="psa-alert success" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+                    <span>{visibleSuccess}</span>
+                    <button
+                        type="button"
+                        aria-label="Dismiss message"
+                        onClick={() => setSuccess(null)}
+                        style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', fontSize: 16, lineHeight: 1, padding: '0 4px' }}
+                    >
+                        ×
+                    </button>
+                </div>
+            )}
 
             {showCreate && !selectedUser && (
                 <form className="psa-card" onSubmit={handleCreateUser} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -237,8 +272,12 @@ export default function PlatformUsersPage() {
                                 System Role
                                 <select
                                     className="psa-select"
-                                    value={profileSystemRole || selectedUser.systemRole || 'USER'}
-                                    onChange={(e) => setProfileSystemRole(e.target.value)}
+                                    value={activeProfileSystemRole}
+                                    onChange={(e) => setProfileDraft((prev) => ({
+                                        userId: currentScope,
+                                        systemRole: e.target.value,
+                                        accountStatus: prev.userId === currentScope ? prev.accountStatus : '',
+                                    }))}
                                 >
                                     <option value="USER">USER (Organization Member)</option>
                                     <option value="ADMIN">ADMIN (Platform Super Admin)</option>
@@ -248,8 +287,12 @@ export default function PlatformUsersPage() {
                                 Account Status
                                 <select
                                     className="psa-select"
-                                    value={profileAccountStatus || selectedUser.accountStatus || 'ACTIVE'}
-                                    onChange={(e) => setProfileAccountStatus(e.target.value)}
+                                    value={activeProfileAccountStatus}
+                                    onChange={(e) => setProfileDraft((prev) => ({
+                                        userId: currentScope,
+                                        systemRole: prev.userId === currentScope ? prev.systemRole : '',
+                                        accountStatus: e.target.value,
+                                    }))}
                                 >
                                     <option value="ACTIVE">ACTIVE</option>
                                     <option value="SUSPENDED">SUSPENDED</option>
